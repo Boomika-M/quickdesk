@@ -1,0 +1,20 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.pytest_cache/
+
+# Database files (we create them from sql/schema.sql)
+*.db
+*.sqlite3
+
+# Node / React
+node_modules/
+dist/
+
+# Logs
+*.log
