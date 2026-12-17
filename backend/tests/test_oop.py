@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 import pytest
 
 from app.domain.exceptions import (
@@ -7,6 +9,7 @@ from app.domain.exceptions import (
     PermissionDeniedError,
     QuickDeskError,
 )
+from app.domain.tickets import PRIORITIES, Ticket
 from app.domain.users import AGENT_ACTIONS, Admin, Agent, Employee, hash_password
 
 
@@ -95,3 +98,98 @@ def test_only_admin_can_view_reports():
 def test_unknown_action_is_denied_for_every_role():
     for user_class in (Employee, Agent, Admin):
         assert make_user(user_class).can_do("delete_everything") is False
+
+# ---------- tickets: priority and status rules (P3, P4) ----------
+def make_ticket(**changes):
+    values = {
+        "ticket_id": 1,
+        "title": "VPN not connecting",
+        "description": "The VPN client shows an error after login.",
+        "category_id": 1,
+        "priority": "High",
+        "requester_id": 10,
+    }
+    values.update(changes)
+    return Ticket(**values)
+
+def test_new_ticket_starts_open_with_a_created_time():
+    ticket = make_ticket()
+    assert ticket.status == "Open"
+    assert ticket.assignee_id is None
+    assert ticket.resolved_at is None
+    assert isinstance(ticket.created_at, datetime)
+
+def test_invalid_priority_in_constructor_is_rejected():
+    with pytest.raises(InvalidTicketError):
+        make_ticket(priority="Urgent")
+
+def test_priority_setter_rejects_invalid_value():
+    ticket = make_ticket()
+    with pytest.raises(InvalidTicketError):
+        ticket.priority = "high"
+    assert ticket.priority == "High"
+
+@pytest.mark.parametrize("value", PRIORITIES)
+def test_priority_setter_accepts_all_four_values(value):
+    ticket = make_ticket()
+    ticket.priority = value
+    assert ticket.priority == value
+
+def test_empty_title_is_rejected():
+    with pytest.raises(InvalidTicketError):
+        make_ticket(title="   ")
+
+def test_status_cannot_be_set_directly():
+    ticket = make_ticket()
+    with pytest.raises(AttributeError):
+        ticket.status = "Closed"
+
+def test_full_happy_path_open_to_closed():
+    ticket = make_ticket()
+    for step in ("InProgress", "Resolved", "Closed"):
+        ticket.change_status(step)
+        assert ticket.status == step
+
+@pytest.mark.parametrize(
+    "start, target",
+    [
+        ("Open", "Resolved"),
+        ("Open", "Closed"),
+        ("InProgress", "Open"),
+        ("InProgress", "Closed"),
+        ("Closed", "Open"),
+        ("Closed", "InProgress"),
+    ],
+)
+def test_invalid_transitions_raise(start, target):
+    ticket = make_ticket(status=start)
+    with pytest.raises(InvalidTransitionError):
+        ticket.change_status(target)
+    assert ticket.status == start
+
+def test_resolved_ticket_can_be_reopened_and_clears_resolved_time():
+    ticket = make_ticket(status="InProgress")
+    ticket.change_status("Resolved")
+    assert ticket.resolved_at is not None
+    ticket.change_status("Open")
+    assert ticket.status == "Open"
+    assert ticket.resolved_at is None
+
+def test_unknown_status_is_rejected():
+    ticket = make_ticket()
+    with pytest.raises(InvalidTicketError):
+        ticket.change_status("Done")
+
+def test_allowed_next_statuses():
+    assert make_ticket(status="Resolved").allowed_next_statuses() == ["Closed", "Open"]
+    assert make_ticket(status="Closed").allowed_next_statuses() == []
+
+def test_sample_ticket_six_takes_24_hours():
+    ticket = make_ticket(
+        ticket_id=6,
+        priority="Medium",
+        created_at=datetime(2026, 11, 30, 9, 0),
+    )
+    ticket.change_status("InProgress")
+    ticket.change_status("Resolved", when=datetime(2026, 12, 1, 9, 0))
+    assert ticket.resolved_at - ticket.created_at == timedelta(hours=24)
