@@ -9,6 +9,7 @@ from app.domain.exceptions import (
     PermissionDeniedError,
     QuickDeskError,
 )
+from app.domain.notifiers import ConsoleNotifier, FileNotifier, Notifier, notify_users
 from app.domain.tickets import PRIORITIES, Ticket
 from app.domain.users import AGENT_ACTIONS, Admin, Agent, Employee, hash_password
 
@@ -193,3 +194,52 @@ def test_sample_ticket_six_takes_24_hours():
     ticket.change_status("InProgress")
     ticket.change_status("Resolved", when=datetime(2026, 12, 1, 9, 0))
     assert ticket.resolved_at - ticket.created_at == timedelta(hours=24)
+
+# ---------- notifiers (P5) ----------
+def test_notifier_is_abstract_and_cannot_be_created():
+    with pytest.raises(TypeError):
+        Notifier()
+
+def test_subclass_without_send_cannot_be_created():
+    class BrokenNotifier(Notifier):
+        pass
+
+    with pytest.raises(TypeError):
+        BrokenNotifier()
+
+def test_console_notifier_prints_the_message(capsys):
+    ConsoleNotifier().send(make_user(Employee), "Ticket 1 created")
+    output = capsys.readouterr().out
+    assert "Test User" in output
+    assert "Ticket 1 created" in output
+
+def test_file_notifier_writes_one_line_per_message(tmp_path):
+    log_file = tmp_path / "notes.log"
+    notifier = FileNotifier(log_file)
+    user = make_user(Agent)
+    notifier.send(user, "first")
+    notifier.send(user, "second")
+    lines = log_file.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert lines[0].endswith("| first")
+    assert "test.user@brightway.example" in lines[1]
+
+def test_same_function_works_with_every_notifier_type(tmp_path, capsys):
+    users = [make_user(Employee), make_user(Agent)]
+    log_file = tmp_path / "all.log"
+    for notifier in (ConsoleNotifier(), FileNotifier(log_file)):
+        notify_users(notifier, users, "Ticket 5 is Critical")
+    assert capsys.readouterr().out.count("Ticket 5 is Critical") == 2
+    assert log_file.read_text(encoding="utf-8").count("Ticket 5 is Critical") == 2
+
+def test_duck_typing_any_object_with_send_works():
+    class ListNotifier:  # does NOT inherit from Notifier
+        def __init__(self):
+            self.sent = []
+
+        def send(self, user, message):
+            self.sent.append(message)
+
+    notifier = ListNotifier()
+    notify_users(notifier, [make_user(Employee)], "hello")
+    assert notifier.sent == ["hello"]
