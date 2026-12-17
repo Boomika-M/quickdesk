@@ -1,0 +1,50 @@
+Table departments {
+  id integer [pk, increment]
+  name varchar [not null, unique]
+}
+
+Table users {
+  id integer [pk, increment]
+  name varchar [not null]
+  email varchar [not null, unique]
+  password_hash varchar [not null]
+  role varchar [not null, note: 'employee, agent or admin']
+  department_id integer [ref: > departments.id]
+}
+
+Table categories {
+  id integer [pk, increment]
+  name varchar [not null]
+  parent_id integer [ref: > categories.id, note: 'NULL for top-level categories']
+}
+
+Table tickets {
+  id integer [pk, increment]
+  title varchar [not null]
+  description text [not null]
+  category_id integer [not null, ref: > categories.id]
+  priority varchar [not null, note: 'Low, Medium, High, Critical']
+  status varchar [not null, note: 'Open, InProgress, Resolved, Closed']
+  requester_id integer [not null, ref: > users.id]
+  assignee_id integer [ref: > users.id, note: 'NULL until assigned']
+  created_at datetime [not null]
+  resolved_at datetime
+}
+
+Table ticket_comments {
+  id integer [pk, increment]
+  ticket_id integer [not null, ref: > tickets.id]
+  author_id integer [not null, ref: > users.id]
+  body text [not null]
+  created_at datetime [not null]
+}
+
+Table ticket_history {
+  id integer [pk, increment]
+  ticket_id integer [not null, ref: > tickets.id]
+  actor_id integer [not null, ref: > users.id]
+  event varchar [not null]
+  old_value varchar
+  new_value varchar
+  created_at datetime [not null]
+}
