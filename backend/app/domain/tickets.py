@@ -1,4 +1,5 @@
 """Ticket class for QuickDesk (requirements P3 and P4)."""
+
 from datetime import datetime
 
 from app.domain.exceptions import InvalidTicketError, InvalidTransitionError
@@ -12,6 +13,7 @@ ALLOWED_TRANSITIONS = {
     "Resolved": {"Closed", "Open"},
     "Closed": set(),
 }
+
 
 class Ticket:
     """One IT support ticket."""

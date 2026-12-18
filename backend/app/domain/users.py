@@ -1,4 +1,5 @@
 """User classes for QuickDesk (requirements P1 and P2)."""
+
 import bcrypt
 
 # What each kind of user is allowed to do.
@@ -16,10 +17,12 @@ AGENT_ACTIONS = frozenset(
 )
 ADMIN_ACTIONS = AGENT_ACTIONS | {"view_reports", "manage_categories"}
 
+
 def hash_password(plain_password, rounds=12):
     """Return a bcrypt hash (as text) for a plain password."""
     hashed = bcrypt.hashpw(plain_password.encode("utf-8"), bcrypt.gensalt(rounds))
     return hashed.decode("utf-8")
+
 
 class User:
     """Base class for everyone who logs in to QuickDesk."""
@@ -46,17 +49,20 @@ class User:
     def __repr__(self):
         return f"{type(self).__name__}(id={self.id}, name={self.name!r})"
 
+
 class Employee(User):
     role = "employee"
 
     def can_do(self, action):
         return action in EMPLOYEE_ACTIONS or super().can_do(action)
 
+
 class Agent(User):
     role = "agent"
 
     def can_do(self, action):
         return action in AGENT_ACTIONS or super().can_do(action)
+
 
 class Admin(User):
     role = "admin"

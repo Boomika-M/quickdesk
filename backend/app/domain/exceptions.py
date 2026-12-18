@@ -1,4 +1,4 @@
-#For P6
+# For P6
 class QuickDeskError(Exception):
     """Base class for every QuickDesk business-rule error."""
 
@@ -8,20 +8,24 @@ class QuickDeskError(Exception):
         super().__init__(message)
         self.message = message
 
+
 class InvalidTicketError(QuickDeskError):
     """A ticket field has a value that is not allowed."""
 
     code = "VALIDATION_ERROR"
+
 
 class InvalidTransitionError(QuickDeskError):
     """A status change is not one of the allowed moves."""
 
     code = "INVALID_TRANSITION"
 
+
 class PermissionDeniedError(QuickDeskError):
     """The user's role is not allowed to do this action."""
 
     code = "FORBIDDEN"
+
 
 class DuplicateTicketError(QuickDeskError):
     """The same requester sent the same title within 24 hours."""
