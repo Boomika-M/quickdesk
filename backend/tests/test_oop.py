@@ -1,3 +1,4 @@
+import inspect
 import logging
 from datetime import datetime, timedelta
 
@@ -12,6 +13,8 @@ from app.domain.exceptions import (
     QuickDeskError,
 )
 from app.domain.notifiers import ConsoleNotifier, FileNotifier, Notifier, notify_users
+from app.domain.streaming import stream_tickets
+from app.domain.summaries import count_by_status, open_ticket_titles, urgent_ticket_ids
 from app.domain.tickets import PRIORITIES, Ticket
 from app.domain.users import AGENT_ACTIONS, Admin, Agent, Employee, hash_password
 
@@ -370,3 +373,91 @@ def test_decorators_can_be_stacked(caplog):
     with caplog.at_level(logging.INFO, logger="quickdesk"):
         assert view_reports(make_user(Admin)) == "report"
     assert "view_reports" in caplog.text
+
+
+# ---------- generator and summaries (P8) ----------
+def make_fetcher(items, calls=None):
+    def fetch_batch(limit, offset):
+        if calls is not None:
+            calls.append((limit, offset))
+        return items[offset : offset + limit]
+
+    return fetch_batch
+
+
+def test_stream_gives_batches_of_the_requested_size(sample_tickets):
+    batches = list(stream_tickets(4, make_fetcher(sample_tickets)))
+    assert [len(batch) for batch in batches] == [4, 2]
+
+
+def test_batch_size_larger_than_the_data_gives_one_batch(sample_tickets):
+    batches = list(stream_tickets(100, make_fetcher(sample_tickets)))
+    assert len(batches) == 1
+    assert len(batches[0]) == 6
+
+
+def test_empty_source_gives_no_batches():
+    assert list(stream_tickets(3, make_fetcher([]))) == []
+
+
+def test_batch_size_below_one_is_rejected(sample_tickets):
+    with pytest.raises(ValueError):
+        list(stream_tickets(0, make_fetcher(sample_tickets)))
+
+
+def test_stream_is_a_lazy_generator(sample_tickets):
+    calls = []
+    stream = stream_tickets(2, make_fetcher(sample_tickets, calls))
+    assert inspect.isgenerator(stream)
+    assert calls == []  # nothing is read until we ask for the first batch
+    next(stream)
+    assert calls == [(2, 0)]
+
+
+def test_every_ticket_arrives_once_and_in_order(sample_tickets):
+    streamed = [
+        ticket
+        for batch in stream_tickets(4, make_fetcher(sample_tickets))
+        for ticket in batch
+    ]
+    assert [ticket.id for ticket in streamed] == [1, 2, 3, 4, 5, 6]
+
+
+def test_count_by_status_matches_query_q2(sample_tickets):
+    assert count_by_status(sample_tickets) == {
+        "Open": 3,
+        "InProgress": 1,
+        "Resolved": 2,
+        "Closed": 0,
+    }
+
+
+def test_count_by_status_of_an_empty_list_is_all_zero():
+    assert count_by_status([]) == {
+        "Open": 0,
+        "InProgress": 0,
+        "Resolved": 0,
+        "Closed": 0,
+    }
+
+
+def test_urgent_ticket_ids_are_high_or_critical(sample_tickets):
+    assert urgent_ticket_ids(sample_tickets) == [1, 2, 5]
+
+
+def test_open_ticket_titles_use_filter_and_map(sample_tickets):
+    assert open_ticket_titles(sample_tickets) == [
+        "VPN not connecting",
+        "Printer jam on floor 2",
+        "Email sync failing",
+    ]
+
+
+def test_summaries_work_on_streamed_batches(sample_tickets):
+    streamed = [
+        ticket
+        for batch in stream_tickets(2, make_fetcher(sample_tickets))
+        for ticket in batch
+    ]
+    assert count_by_status(streamed)["Open"] == 3
+    assert urgent_ticket_ids(streamed) == [1, 2, 5]
