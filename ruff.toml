@@ -1,0 +1,3 @@
+# Tell ruff where the Python code lives, so import sorting treats "app" as
+# our own package even when ruff is run from the project root.
+src = ["backend"]
