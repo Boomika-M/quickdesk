@@ -1,0 +1,24 @@
+DEBUG JOURNAL
+
+Each entry has: symptom, cause, fix and how I checked it.
+
+BUG 1: pip could not reach the package website
+Date: Dec 17 (Stage 1, setup)
+Symptom: pip install pytest bcrypt ruff failed with "Failed to resolve pypi.org (getaddrinfo failed)", although ping pypi.org worked.
+Cause: pip's own name lookup failed on my network while Windows and plain Python could still find the site. A Python urllib request returned status 200. I did not find the exact root cause.
+Fix: Used python -m pip install instead of pip install.
+How I checked it: pytest, ruff and bcrypt all ran inside the virtual environment afterwards.
+
+BUG 2: No module named pytest
+Date: Dec 17 (Stage 1)
+Symptom: python -m pytest and python -m ruff both said "No module named ...".
+Cause: I had opened a new terminal and the virtual environment was not active. The prompt had no (quickdesk) prefix, so python was the system Python without my packages.
+Fix: Ran the Activate.ps1 script of the virtual environment and checked that the prompt shows (quickdesk).
+How I checked it: The test run showed all tests passing.
+
+BUG 3: Blank lines lost in six files
+Date: Dec 18 (Stage 1)
+Symptom: ruff format --check listed six files as unformatted. Functions had one blank line between them instead of two, and files had no newline at the end. Git diff also showed blank lines removed from notifiers.py.
+Cause: The code lost its blank lines when it was copied into the editor. The tests still passed because layout does not change behaviour.
+Fix: Restored notifiers.py with git restore, ran ruff format on the project, and committed the result as a separate style commit.
+How I checked it: ruff format --check reported all files formatted, and 63 tests passed.

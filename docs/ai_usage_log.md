@@ -25,3 +25,35 @@ Prompt (summary): Asked for the commands to make the first commits on a feature 
 AI output (summary): Gave the commit commands.
 What I checked: Read the Git warning after my user stories commit and checked the author with git log.
 Defect found and fix: Git had created an author name and email from my computer name. Set my real name and email with git config and ran git commit --amend --reset-author. Verified with git log --format.
+
+ENTRY 4
+Date: Dec 17
+Task: pip install failure
+Prompt (summary): Pasted the pip error "Failed to resolve pypi.org" and asked what to do.
+AI output (summary): Suggested checking ping, DNS lookup, proxy settings and the phone hotspot, and flushing the DNS cache.
+What I checked: Ran ping, nslookup, a Python socket lookup and a Python urllib request to pypi.org (status 200).
+Defect found and fix: The DNS flush needed administrator rights and did not solve it, and the root cause stayed unknown. The check showed Python itself could reach PyPI, so I used python -m pip install instead of pip install, and all packages installed.
+
+ENTRY 5
+Date: Dec 17
+Task: Tests and import order
+Prompt (summary): Asked for the User, Ticket and Notifier code with tests.
+AI output (summary): Code and tests that passed.
+What I checked: Ran pytest and the ruff linter after every step.
+Defect found and fix: Ruff reported unsorted imports (I001) in the test file after I added new imports. Fixed with ruff check --fix and ran pytest again.
+
+ENTRY 6
+Date: Dec 18
+Task: Understanding a ruff change
+Prompt (summary): Pasted ruff output and asked what changed in notifiers.py.
+AI output (summary): Said ruff had only added a blank line.
+What I checked: Ran git diff on notifiers.py.
+Defect found and fix: The diff showed blank lines had been removed, so the explanation was wrong. I restored the file with git restore, ran ruff format on all files, and committed the layout changes as a separate style commit.
+
+ENTRY 7
+Date: Dec 18
+Task: Generator and summaries (P8)
+Prompt (summary): Asked for stream_tickets, comprehensions and map/filter with lambda.
+AI output (summary): A generator that gets batches from a fetch_batch function, so it can work before the database exists, and a summary written with map and filter.
+What I checked: Compared with requirement P8 and with the Stage 1 rule "without a database". Ruff flagged C417 (map with lambda could be a list comprehension).
+Defect found and fix: Not a bug but a style conflict. I kept map/filter on purpose because P8 lists them, and added a noqa comment with the reason. The generator will be connected to SQLite in Stage 3.
