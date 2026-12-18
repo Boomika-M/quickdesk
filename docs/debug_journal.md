@@ -22,3 +22,10 @@ Symptom: ruff format --check listed six files as unformatted. Functions had one 
 Cause: The code lost its blank lines when it was copied into the editor. The tests still passed because layout does not change behaviour.
 Fix: Restored notifiers.py with git restore, ran ruff format on the project, and committed the result as a separate style commit.
 How I checked it: ruff format --check reported all files formatted, and 63 tests passed.
+
+BUG 4: requirements.txt shown as binary by Git
+Date: Dec 18 (found after merging the Stage 1 pull request)
+Symptom: Git listed backend/requirements.txt as "Bin 0 -> 260 bytes", so the package list showed up as a binary file and could not be read on GitHub.
+Cause: I created the file with pip freeze > requirements.txt in Windows PowerShell, which saves it in UTF-16 encoding. That puts a hidden zero byte after every character, so Git treats the file as binary.
+Fix: Recreated it with pip freeze | Out-File -Encoding ascii, which writes plain text.
+How I checked it: Format-Hex showed the hidden bytes before and normal letters after. The file size dropped, Get-Content listed the packages, and pip install -r requirements.txt said every requirement was already satisfied.
