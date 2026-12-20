@@ -57,3 +57,11 @@ Prompt (summary): Asked for stream_tickets, comprehensions and map/filter with l
 AI output (summary): A generator that gets batches from a fetch_batch function, so it can work before the database exists, and a summary written with map and filter.
 What I checked: Compared with requirement P8 and with the Stage 1 rule "without a database". Ruff flagged C417 (map with lambda could be a list comprehension).
 Defect found and fix: Not a bug but a style conflict. I kept map/filter on purpose because P8 lists them, and added a noqa comment with the reason. The generator will be connected to SQLite in Stage 3.
+
+ENTRY 8
+Date: Dec 18
+Task: Linter results in two folders
+Prompt (summary): Pasted ruff output run from the project root and asked why it complained about imports.
+AI output (summary): Explained that ruff treated app as a third-party package from the root, and suggested a ruff.toml with src = ["backend"].
+What I checked: Ran ruff check from the project root and from backend, before and after adding the file, and ran pytest.
+Defect found and fix: The earlier instructions only ran ruff inside backend, so the problem was hidden. After adding ruff.toml both folders gave the same result.
