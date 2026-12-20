@@ -57,3 +57,27 @@ Prompt (summary): Asked for stream_tickets, comprehensions and map/filter with l
 AI output (summary): A generator that gets batches from a fetch_batch function, so it can work before the database exists, and a summary written with map and filter.
 What I checked: Compared with requirement P8 and with the Stage 1 rule "without a database". Ruff flagged C417 (map with lambda could be a list comprehension).
 Defect found and fix: Not a bug but a style conflict. I kept map/filter on purpose because P8 lists them, and added a noqa comment with the reason. The generator will be connected to SQLite in Stage 3.
+
+ENTRY 8
+Date: Dec 18
+Task: Linter results in two folders
+Prompt (summary): Pasted ruff output run from the project root and asked why it complained about imports.
+AI output (summary): Explained that ruff treated app as a third-party package from the root, and suggested a ruff.toml with src = ["backend"].
+What I checked: Ran ruff check from the project root and from backend, before and after adding the file, and ran pytest.
+Defect found and fix: The earlier instructions only ran ruff inside backend, so the problem was hidden. After adding ruff.toml both folders gave the same result.
+
+ENTRY 9
+Date: Dec 20
+Task: Undo and the status rules (D2)
+Prompt (summary): Asked for an undo stack that remembers the last 5 agent actions and reverses the latest one.
+AI output (summary): Pointed out before writing code that undoing Open to InProgress needs InProgress back to Open, which requirement P4 forbids, and suggested a separate Ticket.restore_status used only by undo.
+What I checked: Compared with the allowed moves in P4 and with the undo example in Section 6.3 of the PDF. Wrote tests for the example and for the case where a rejected change is not recorded.
+Defect found and fix: No code defect, but the two requirements conflict, and the PDF example could not pass without a way around the transition rules. Added restore_status, kept change_status unchanged, and documented that only undo may use it.
+
+ENTRY 10
+Date: Dec 21
+Task: Due time for insertion sort (D7)
+Prompt (summary): Asked for insertion sort of tickets by due time.
+AI output (summary): Noticed that tickets have no due time and proposed defining it as created time plus SLA hours by priority (Critical 4, High 8, Medium 24, Low 72).
+What I checked: Searched the PDF. Due time appears only in D7, and the SLA timer only as a stretch goal, so the document gives no definition. Checked the sorted order of the six sample tickets by hand against the code and compared with Python sorted().
+Defect found and fix: A gap in the requirement rather than a bug. Accepted the SLA definition, wrote it as my own assumption in complexity.md and the report, and noted that the hours are my choice.

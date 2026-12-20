@@ -82,5 +82,13 @@ class Ticket:
         elif new_status == "Open":
             self.resolved_at = None
 
+    def restore_status(self, status, resolved_at=None):
+        """Put back an earlier status. Used only by undo, so it skips the
+        transition rules on purpose."""
+        if status not in STATUSES:
+            raise InvalidTicketError(f"Unknown status: {status}")
+        self._status = status
+        self.resolved_at = resolved_at
+
     def __repr__(self):
         return f"Ticket(id={self.id}, {self._priority}, {self._status})"
