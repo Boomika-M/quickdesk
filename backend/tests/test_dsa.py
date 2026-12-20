@@ -10,6 +10,7 @@ from app.domain.exceptions import (
 from app.dsa.audit_trail import AuditEvent, AuditTrail
 from app.dsa.duplicate_detector import DuplicateDetector, normalise_title
 from app.dsa.frequency import count_by_category
+from app.dsa.searching import binary_search, compare_searches, linear_search
 from app.dsa.ticket_queue import TicketQueue
 from app.dsa.undo_stack import (
     Action,
@@ -325,3 +326,63 @@ def test_trail_can_be_built_from_stored_events():
     )
     assert trail.timeline_text() == "Created by Dev -> Assigned to Kiran -> end"
     assert trail.latest().actor_id == 12
+
+
+# ---------- binary search and linear search (D6) ----------
+SAMPLE_IDS = [1, 2, 3, 4, 5, 6]
+
+
+def test_binary_search_finds_a_sample_ticket():
+    result = binary_search(SAMPLE_IDS, 5)
+    assert result.index == 4
+
+
+def test_binary_search_works_on_ids_with_gaps():
+    assert binary_search([3, 8, 15, 22, 40], 22).index == 3
+
+
+def test_binary_search_returns_minus_one_when_missing():
+    assert binary_search(SAMPLE_IDS, 0).index == -1
+    assert binary_search(SAMPLE_IDS, 7).index == -1
+    assert binary_search([1, 3, 5], 4).index == -1
+
+
+def test_binary_search_on_an_empty_list():
+    result = binary_search([], 1)
+    assert result.index == -1
+    assert result.comparisons == 0
+
+
+def test_binary_search_on_one_item():
+    assert binary_search([9], 9).index == 0
+    assert binary_search([9], 4).index == -1
+
+
+def test_linear_search_finds_and_misses():
+    assert linear_search(SAMPLE_IDS, 3).index == 2
+    assert linear_search(SAMPLE_IDS, 99).index == -1
+
+
+def test_linear_search_does_not_need_a_sorted_list():
+    assert linear_search([5, 1, 4], 4).index == 2
+
+
+def test_both_searches_agree_on_every_id():
+    ids = list(range(1, 51))
+    for target in range(53):
+        assert binary_search(ids, target).index == linear_search(ids, target).index
+
+
+def test_thousand_ids_need_at_most_ten_binary_comparisons():
+    ids = list(range(1, 1001))
+    assert linear_search(ids, 1000).comparisons == 1000
+    assert binary_search(ids, 1000).comparisons <= 10
+    assert binary_search(ids, 1001).comparisons <= 10
+
+
+def test_comparison_summary_for_a_thousand_ids():
+    result = compare_searches(1000)
+    assert result["linear_worst"] == 1000
+    assert result["binary_worst"] == 10
+    assert result["linear_average"] == 500.5
+    assert result["binary_average"] < 10
