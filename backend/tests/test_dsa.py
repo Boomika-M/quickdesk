@@ -7,10 +7,12 @@ from app.domain.exceptions import (
     InvalidTicketError,
     InvalidTransitionError,
 )
+from app.domain.sla import due_time
 from app.dsa.audit_trail import AuditEvent, AuditTrail
 from app.dsa.duplicate_detector import DuplicateDetector, normalise_title
 from app.dsa.frequency import count_by_category
 from app.dsa.searching import binary_search, compare_searches, linear_search
+from app.dsa.sorting import insertion_sort
 from app.dsa.ticket_queue import TicketQueue
 from app.dsa.undo_stack import (
     Action,
@@ -386,3 +388,50 @@ def test_comparison_summary_for_a_thousand_ids():
     assert result["binary_worst"] == 10
     assert result["linear_average"] == 500.5
     assert result["binary_average"] < 10
+
+
+# ---------- insertion sort (D7) ----------
+def test_due_time_is_created_time_plus_sla_hours(sample_tickets):
+    ticket5 = sample_tickets[4]  # Critical, created Dec 2 08:45, 4 hours
+    assert due_time(ticket5) == datetime(2026, 12, 2, 12, 45)
+    ticket3 = sample_tickets[2]  # Low, created Dec 2 11:15, 72 hours
+    assert due_time(ticket3) == datetime(2026, 12, 5, 11, 15)
+
+
+def test_insertion_sort_orders_sample_tickets_by_due_time(sample_tickets):
+    ordered = insertion_sort(sample_tickets, key=lambda ticket: due_time(ticket))
+    assert [ticket.id for ticket in ordered] == [4, 6, 1, 2, 5, 3]
+
+
+def test_insertion_sort_matches_sorted_with_a_key(sample_tickets):
+    ours = insertion_sort(sample_tickets, key=lambda ticket: due_time(ticket))
+    python = sorted(sample_tickets, key=lambda ticket: due_time(ticket))
+    assert ours == python
+
+
+def test_insertion_sort_does_not_change_the_original_list(sample_tickets):
+    before = list(sample_tickets)
+    insertion_sort(sample_tickets, key=lambda ticket: due_time(ticket))
+    assert sample_tickets == before
+
+
+def test_insertion_sort_on_empty_and_single_lists():
+    assert insertion_sort([], key=lambda x: x) == []
+    assert insertion_sort([7], key=lambda x: x) == [7]
+
+
+def test_insertion_sort_matches_sorted_on_numbers():
+    numbers = [5, 2, 9, 1, 5, 6, 0, -3]
+    assert insertion_sort(numbers, key=lambda x: x) == sorted(numbers)
+
+
+def test_insertion_sort_handles_sorted_and_reversed_input():
+    assert insertion_sort([1, 2, 3, 4], key=lambda x: x) == [1, 2, 3, 4]
+    assert insertion_sort([4, 3, 2, 1], key=lambda x: x) == [1, 2, 3, 4]
+
+
+def test_insertion_sort_is_stable():
+    items = [("b", 1), ("a", 1), ("c", 0)]
+    ordered = insertion_sort(items, key=lambda item: item[1])
+    assert ordered == [("c", 0), ("b", 1), ("a", 1)]
+    assert ordered == sorted(items, key=lambda item: item[1])
