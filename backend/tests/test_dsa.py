@@ -1,4 +1,16 @@
+from datetime import datetime
+
+import pytest
+
+from app.domain.exceptions import InvalidTicketError, InvalidTransitionError
 from app.dsa.ticket_queue import TicketQueue
+from app.dsa.undo_stack import (
+    Action,
+    UndoStack,
+    record_assignment,
+    record_status_change,
+    undo_last,
+)
 
 
 def make_queue(sample_tickets):
@@ -58,3 +70,105 @@ def test_a_new_critical_ticket_jumps_ahead_of_waiting_ones(sample_tickets):
         queue.enqueue(ticket)
     queue.enqueue(sample_tickets[4])  # T5 Critical arrives last
     assert queue.next_ticket().id == 5
+
+
+# ---------- undo stack (D2) ----------
+KIRAN = 12
+
+
+def make_action(number):
+    return Action("status", number, "Open", "InProgress")
+
+
+def test_stack_is_last_in_first_out():
+    stack = UndoStack()
+    stack.push(make_action(1))
+    stack.push(make_action(2))
+    assert stack.pop().ticket_id == 2
+    assert stack.pop().ticket_id == 1
+
+
+def test_empty_stack_returns_none():
+    stack = UndoStack()
+    assert stack.pop() is None
+    assert stack.peek() is None
+    assert len(stack) == 0
+
+
+def test_stack_keeps_only_the_last_five():
+    stack = UndoStack()
+    for number in range(1, 8):
+        stack.push(make_action(number))
+    assert len(stack) == 5
+    assert [action.ticket_id for action in stack.items()] == [3, 4, 5, 6, 7]
+
+
+def test_pdf_undo_example(sample_tickets):
+    ticket5 = sample_tickets[4]  # T5, Open, nobody assigned
+    stack = UndoStack()
+    record_assignment(stack, ticket5, KIRAN)
+    assert [action.kind for action in stack.items()] == ["assign"]
+    record_status_change(stack, ticket5, "InProgress")
+    assert [action.kind for action in stack.items()] == ["assign", "status"]
+
+    undo_last(stack, {5: ticket5})
+
+    assert ticket5.status == "Open"
+    assert ticket5.assignee_id == KIRAN
+    assert [action.kind for action in stack.items()] == ["assign"]
+
+
+def test_undo_of_resolve_restores_status_and_time(sample_tickets):
+    ticket2 = sample_tickets[1]  # T2, InProgress
+    stack = UndoStack()
+    record_status_change(stack, ticket2, "Resolved", when=datetime(2026, 12, 3, 9, 0))
+    assert ticket2.resolved_at is not None
+    undo_last(stack, {2: ticket2})
+    assert ticket2.status == "InProgress"
+    assert ticket2.resolved_at is None
+
+
+def test_undo_of_assignment_restores_the_previous_assignee(sample_tickets):
+    ticket1 = sample_tickets[0]  # T1 assigned to Kiran (12)
+    stack = UndoStack()
+    record_assignment(stack, ticket1, 13)
+    undo_last(stack, {1: ticket1})
+    assert ticket1.assignee_id == KIRAN
+
+
+def test_undo_on_an_empty_stack_does_nothing():
+    assert undo_last(UndoStack(), {}) is None
+
+
+def test_two_undos_reverse_actions_in_order(sample_tickets):
+    ticket5 = sample_tickets[4]
+    stack = UndoStack()
+    record_assignment(stack, ticket5, KIRAN)
+    record_status_change(stack, ticket5, "InProgress")
+    undo_last(stack, {5: ticket5})
+    undo_last(stack, {5: ticket5})
+    assert ticket5.status == "Open"
+    assert ticket5.assignee_id is None
+    assert len(stack) == 0
+
+
+def test_a_rejected_status_change_is_not_recorded(sample_tickets):
+    ticket5 = sample_tickets[4]  # Open
+    stack = UndoStack()
+    with pytest.raises(InvalidTransitionError):
+        record_status_change(stack, ticket5, "Resolved")
+    assert len(stack) == 0
+    assert ticket5.status == "Open"
+
+
+def test_undo_of_an_unknown_ticket_keeps_the_action():
+    stack = UndoStack()
+    stack.push(make_action(99))
+    with pytest.raises(InvalidTicketError):
+        undo_last(stack, {})
+    assert len(stack) == 1
+
+
+def test_action_describes_itself():
+    action = Action("assign", 5, None, 12)
+    assert action.describe() == "assign T5: None -> 12"
