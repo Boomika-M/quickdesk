@@ -1,8 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
-from app.domain.exceptions import InvalidTicketError, InvalidTransitionError
+from app.domain.exceptions import (
+    DuplicateTicketError,
+    InvalidTicketError,
+    InvalidTransitionError,
+)
+from app.dsa.duplicate_detector import DuplicateDetector, normalise_title
+from app.dsa.frequency import count_by_category
 from app.dsa.ticket_queue import TicketQueue
 from app.dsa.undo_stack import (
     Action,
@@ -172,3 +178,77 @@ def test_undo_of_an_unknown_ticket_keeps_the_action():
 def test_action_describes_itself():
     action = Action("assign", 5, None, 12)
     assert action.describe() == "assign T5: None -> 12"
+
+
+# ---------- duplicate detection (D3) and category counts (D4) ----------
+FIRST_TIME = datetime(2026, 12, 1, 9, 0)  # when T1 was created
+
+
+def detector_with_ticket_one():
+    detector = DuplicateDetector()
+    detector.register(1, "VPN not connecting", 1, FIRST_TIME)
+    return detector
+
+
+def test_title_is_trimmed_and_lower_cased():
+    assert normalise_title("  VPN Not Connecting ") == "vpn not connecting"
+
+
+def test_first_ticket_is_never_a_duplicate():
+    DuplicateDetector().check(1, "VPN not connecting", FIRST_TIME)
+
+
+def test_pdf_duplicate_example():
+    detector = detector_with_ticket_one()
+    with pytest.raises(DuplicateTicketError) as error:
+        detector.check(1, " VPN not connecting ", FIRST_TIME + timedelta(hours=1))
+    assert error.value.original_ticket_id == 1
+    assert str(error.value) == "Possible duplicate of ticket 1"
+
+
+def test_capitals_and_extra_spaces_are_ignored():
+    detector = detector_with_ticket_one()
+    with pytest.raises(DuplicateTicketError):
+        detector.check(1, "  VPN NOT CONNECTING  ", FIRST_TIME + timedelta(hours=2))
+
+
+def test_another_requester_may_use_the_same_title():
+    detector = detector_with_ticket_one()
+    detector.check(2, "VPN not connecting", FIRST_TIME + timedelta(hours=1))
+
+
+def test_a_different_title_is_allowed():
+    detector = detector_with_ticket_one()
+    detector.check(1, "Printer jam on floor 2", FIRST_TIME + timedelta(hours=1))
+
+
+def test_just_under_24_hours_is_still_a_duplicate():
+    detector = detector_with_ticket_one()
+    with pytest.raises(DuplicateTicketError):
+        detector.check(
+            1, "VPN not connecting", FIRST_TIME + timedelta(hours=23, minutes=59)
+        )
+
+
+def test_exactly_24_hours_later_is_allowed():
+    detector = detector_with_ticket_one()
+    detector.check(1, "VPN not connecting", FIRST_TIME + timedelta(hours=24))
+
+
+def test_purge_forgets_old_tickets_only():
+    detector = detector_with_ticket_one()
+    detector.register(2, "Email sync failing", 5, FIRST_TIME + timedelta(hours=20))
+    detector.purge(FIRST_TIME + timedelta(hours=25))
+    assert len(detector) == 1
+
+
+def test_category_counts_match_the_sample_data(sample_tickets):
+    assert count_by_category(sample_tickets) == {1: 1, 2: 3, 3: 2}
+
+
+def test_category_counts_of_nothing_is_empty():
+    assert count_by_category([]) == {}
+
+
+def test_category_counts_need_only_one_pass(sample_tickets):
+    assert count_by_category(iter(sample_tickets)) == {1: 1, 2: 3, 3: 2}
