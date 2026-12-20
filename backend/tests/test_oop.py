@@ -461,3 +461,15 @@ def test_summaries_work_on_streamed_batches(sample_tickets):
     ]
     assert count_by_status(streamed)["Open"] == 3
     assert urgent_ticket_ids(streamed) == [1, 2, 5]
+
+
+def test_restore_status_skips_the_transition_rules():
+    ticket = make_ticket(status="InProgress")
+    ticket.restore_status("Open")
+    assert ticket.status == "Open"
+
+
+def test_restore_status_rejects_an_unknown_status():
+    ticket = make_ticket()
+    with pytest.raises(InvalidTicketError):
+        ticket.restore_status("Done")
