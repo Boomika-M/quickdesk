@@ -7,6 +7,7 @@ from app.domain.exceptions import (
     InvalidTicketError,
     InvalidTransitionError,
 )
+from app.dsa.audit_trail import AuditEvent, AuditTrail
 from app.dsa.duplicate_detector import DuplicateDetector, normalise_title
 from app.dsa.frequency import count_by_category
 from app.dsa.ticket_queue import TicketQueue
@@ -252,3 +253,75 @@ def test_category_counts_of_nothing_is_empty():
 
 def test_category_counts_need_only_one_pass(sample_tickets):
     assert count_by_category(iter(sample_tickets)) == {1: 1, 2: 3, 3: 2}
+
+
+# ---------- audit trail as a linked list (D5) ----------
+def make_trail_for_ticket_two():
+    trail = AuditTrail()
+    trail.add_event("Created by Asha")
+    trail.add_event("Assigned to Latha")
+    trail.add_event("Status Open to InProgress")
+    return trail
+
+
+def test_new_trail_is_empty():
+    trail = AuditTrail()
+    assert len(trail) == 0
+    assert list(trail.events()) == []
+    assert trail.latest() is None
+    assert trail.timeline_text() == "end"
+
+
+def test_events_come_out_oldest_first():
+    trail = make_trail_for_ticket_two()
+    assert list(trail.events()) == [
+        "Created by Asha",
+        "Assigned to Latha",
+        "Status Open to InProgress",
+    ]
+
+
+def test_pdf_timeline_for_ticket_two():
+    trail = make_trail_for_ticket_two()
+    assert trail.timeline_text() == (
+        "Created by Asha -> Assigned to Latha -> Status Open to InProgress -> end"
+    )
+
+
+def test_traverse_prints_the_timeline(capsys):
+    make_trail_for_ticket_two().traverse()
+    assert capsys.readouterr().out == (
+        "Created by Asha -> Assigned to Latha -> Status Open to InProgress -> end\n"
+    )
+
+
+def test_latest_is_the_last_event_added():
+    trail = make_trail_for_ticket_two()
+    assert trail.latest() == "Status Open to InProgress"
+    trail.add_event("Status InProgress to Resolved")
+    assert trail.latest() == "Status InProgress to Resolved"
+
+
+def test_many_events_keep_their_order():
+    trail = AuditTrail()
+    for number in range(1000):
+        trail.add_event(f"event {number}")
+    assert len(trail) == 1000
+    events = list(trail.events())
+    assert events[0] == "event 0"
+    assert events[-1] == "event 999"
+
+
+def test_every_ticket_has_its_own_trail():
+    first = AuditTrail()
+    second = AuditTrail()
+    first.add_event("Created by Dev")
+    assert len(second) == 0
+
+
+def test_trail_can_be_built_from_stored_events():
+    trail = AuditTrail.from_events(
+        [AuditEvent("Created by Dev", 1), AuditEvent("Assigned to Kiran", 12)]
+    )
+    assert trail.timeline_text() == "Created by Dev -> Assigned to Kiran -> end"
+    assert trail.latest().actor_id == 12
