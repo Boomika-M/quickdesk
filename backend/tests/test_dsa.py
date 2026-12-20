@@ -8,7 +8,16 @@ from app.domain.exceptions import (
     InvalidTransitionError,
 )
 from app.domain.sla import due_time
+from app.domain.tickets import Ticket
 from app.dsa.audit_trail import AuditEvent, AuditTrail
+from app.dsa.category_tree import (
+    build_category_tree,
+    count_tickets_for_category,
+    count_tickets_in_branch,
+    find_category,
+    print_tree,
+    tree_to_dicts,
+)
 from app.dsa.duplicate_detector import DuplicateDetector, normalise_title
 from app.dsa.frequency import count_by_category
 from app.dsa.searching import binary_search, compare_searches, linear_search
@@ -435,3 +444,103 @@ def test_insertion_sort_is_stable():
     ordered = insertion_sort(items, key=lambda item: item[1])
     assert ordered == [("c", 0), ("b", 1), ("a", 1)]
     assert ordered == sorted(items, key=lambda item: item[1])
+
+
+# ---------- recursive category tree (D8) ----------
+NETWORK, HARDWARE, SOFTWARE, LAPTOP, BATTERY, PRINTER, OFFICE = range(1, 8)
+
+ROWS = [
+    (NETWORK, "Network", None),
+    (HARDWARE, "Hardware", None),
+    (SOFTWARE, "Software", None),
+    (LAPTOP, "Laptop", HARDWARE),
+    (BATTERY, "Battery", LAPTOP),
+    (PRINTER, "Printer", HARDWARE),
+    (OFFICE, "Office", SOFTWARE),
+]
+
+
+def extra_ticket(ticket_id, category_id):
+    return Ticket(
+        ticket_id=ticket_id,
+        title=f"Extra ticket {ticket_id}",
+        description="An extra ticket used to test sub-categories.",
+        category_id=category_id,
+        priority="Medium",
+        requester_id=2,
+    )
+
+
+def test_top_level_categories_are_the_roots():
+    roots = build_category_tree(ROWS)
+    assert [node.name for node in roots] == ["Network", "Hardware", "Software"]
+
+
+def test_pdf_tree_is_printed_with_indentation(capsys):
+    rows = [row for row in ROWS if row[0] != NETWORK]
+    print_tree(build_category_tree(rows))
+    assert capsys.readouterr().out == (
+        "Hardware\n  Laptop\n    Battery\n  Printer\nSoftware\n  Office\n"
+    )
+
+
+def test_tree_with_network_is_printed_too(capsys):
+    print_tree(build_category_tree(ROWS))
+    assert capsys.readouterr().out.startswith("Network\nHardware\n  Laptop\n")
+
+
+def test_empty_tree_prints_nothing(capsys):
+    print_tree(build_category_tree([]))
+    assert capsys.readouterr().out == ""
+
+
+def test_unknown_parent_is_rejected():
+    with pytest.raises(ValueError):
+        build_category_tree([(1, "Lost", 99)])
+
+
+def test_rows_in_any_order_build_the_same_nesting():
+    roots = build_category_tree(list(reversed(ROWS)))
+    battery = find_category(roots, BATTERY)
+    laptop = find_category(roots, LAPTOP)
+    assert battery in laptop.children
+
+
+def test_find_category_looks_deep_and_misses_cleanly():
+    roots = build_category_tree(ROWS)
+    assert find_category(roots, BATTERY).name == "Battery"
+    assert find_category(roots, 999) is None
+
+
+def test_branch_count_includes_sub_categories(sample_tickets):
+    roots = build_category_tree(ROWS)
+    tickets = sample_tickets + [
+        extra_ticket(7, LAPTOP),
+        extra_ticket(8, BATTERY),
+    ]
+    counts = count_by_category(tickets)
+    hardware = find_category(roots, HARDWARE)
+    laptop = find_category(roots, LAPTOP)
+    battery = find_category(roots, BATTERY)
+    assert count_tickets_in_branch(hardware, counts) == 5  # 3 + Laptop 1 + Battery 1
+    assert count_tickets_in_branch(laptop, counts) == 2
+    assert count_tickets_in_branch(battery, counts) == 1
+
+
+def test_branch_count_of_sample_categories(sample_tickets):
+    roots = build_category_tree(ROWS)
+    assert count_tickets_for_category(roots, NETWORK, sample_tickets) == 1
+    assert count_tickets_for_category(roots, SOFTWARE, sample_tickets) == 2
+    assert count_tickets_for_category(roots, OFFICE, sample_tickets) == 0
+    assert count_tickets_for_category(roots, 999, sample_tickets) == 0
+
+
+def test_tree_becomes_nested_dictionaries():
+    rows = [(1, "Hardware", None), (2, "Laptop", 1)]
+    assert tree_to_dicts(build_category_tree(rows)) == [
+        {
+            "id": 1,
+            "name": "Hardware",
+            "children": [{"id": 2, "name": "Laptop", "children": []}],
+        }
+    ]
