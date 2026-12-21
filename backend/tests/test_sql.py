@@ -351,10 +351,60 @@ def test_no_python_file_builds_sql_with_string_formatting():
     risky = []
     for path in app_folder.rglob("*.py"):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            builds_with_f_string = re.search(r"\bf[\"'].*" + sql_words, line, re.IGNORECASE)
+            builds_with_f_string = re.search(
+                r"\bf[\"'].*" + sql_words, line, re.IGNORECASE
+            )
             builds_with_format = re.search(
                 sql_words + r".*(\.format\(|%s|%\()", line, re.IGNORECASE
             )
             if builds_with_f_string or builds_with_format:
                 risky.append(f"{path.name}:{number}")
     assert risky == []
+
+
+# ---------- queries Q7 and Q8 (verified against our own data) ----------
+
+
+def test_queries_file_has_q7_and_q8():
+    assert {"Q7", "Q8"} <= set(load_queries())
+
+
+def test_q7_returns_tickets_older_than_the_average_open_ticket(sample_db):
+    rows = run_query(sample_db, "Q7")
+    assert [row["ticket_id"] for row in rows] == [4, 6, 1, 2]
+
+
+def test_q7_agrees_with_an_independent_python_calculation(sample_db, sample_tickets):
+    open_times = [
+        t.created_at.timestamp() for t in sample_tickets if t.status == "Open"
+    ]
+    average = sum(open_times) / len(open_times)
+    older = [t for t in sample_tickets if t.created_at.timestamp() < average]
+    expected = [t.id for t in sorted(older, key=lambda t: t.created_at)]
+    rows = run_query(sample_db, "Q7")
+    assert [row["ticket_id"] for row in rows] == expected
+
+
+def test_q7_is_empty_when_no_ticket_is_open(sample_db):
+    sample_db.execute(
+        "UPDATE tickets SET status = ? WHERE status = ?", ("Closed", "Open")
+    )
+    assert run_query(sample_db, "Q7") == []
+
+
+def test_q8_breaks_ties_by_name(sample_db):
+    rows = run_query(sample_db, "Q8")
+    assert [tuple(row) for row in rows] == [("Asha", 2), ("Dev", 2), ("Meena", 2)]
+
+
+def test_q8_ranks_by_count_and_keeps_only_three(sample_db):
+    sample_db.execute(
+        "INSERT INTO users (id, name, email, password_hash, role, department_id) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (20, "Zoya", "zoya@brightway.example", "fake-hash", "employee", 1),
+    )
+    insert_ticket(sample_db, requester_id=20)  # Zoya has 1 ticket
+    insert_ticket(sample_db, requester_id=3)  # Meena now has 3
+    insert_ticket(sample_db, requester_id=3)  # Meena now has 4
+    rows = run_query(sample_db, "Q8")
+    assert [tuple(row) for row in rows] == [("Meena", 4), ("Asha", 2), ("Dev", 2)]
