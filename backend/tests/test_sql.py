@@ -1,9 +1,12 @@
+import re
 import sqlite3
+from pathlib import Path
 
 import bcrypt
 import pytest
 
 from app.db.connection import connect, create_schema, load_sample_data
+from app.db.queries import load_queries, run_query
 from app.dsa.category_tree import build_category_tree, print_tree
 
 
@@ -285,3 +288,73 @@ def test_categories_from_the_database_build_the_pdf_tree(sample_db, capsys):
     assert capsys.readouterr().out == (
         "Network\nHardware\n  Laptop\n    Battery\n  Printer\nSoftware\n  Office\n"
     )
+
+
+# ---------- queries Q1 to Q6 (S2) against the PDF's expected results ----------
+
+
+def test_queries_file_has_q1_to_q6():
+    assert {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6"} <= set(load_queries())
+
+
+def test_every_query_starts_with_a_comment():
+    for name, sql in load_queries().items():
+        assert sql.startswith(f"-- {name}:")
+
+
+def test_q1_matches_the_pdf_output(sample_db):
+    rows = run_query(sample_db, "Q1")
+    assert [tuple(row) for row in rows] == [
+        (5, "Email sync failing", "Software", "Critical", "Open", "Dev"),
+        (1, "VPN not connecting", "Network", "High", "Open", "Dev"),
+        (2, "Laptop battery drains fast", "Hardware", "High", "InProgress", "Asha"),
+        (3, "Printer jam on floor 2", "Hardware", "Low", "Open", "Meena"),
+    ]
+
+
+def test_q2_counts_tickets_per_status(sample_db):
+    rows = run_query(sample_db, "Q2")
+    assert [tuple(row) for row in rows] == [
+        ("Open", 3),
+        ("InProgress", 1),
+        ("Resolved", 2),
+    ]
+
+
+def test_q3_average_resolution_hours_per_category(sample_db):
+    rows = run_query(sample_db, "Q3")
+    assert [tuple(row) for row in rows] == [("Hardware", 24.0), ("Software", 20.0)]
+
+
+def test_q4_tickets_without_an_assignee(sample_db):
+    rows = run_query(sample_db, "Q4")
+    assert [row["ticket_id"] for row in rows] == [3, 5]
+
+
+def test_q5_tickets_per_agent(sample_db):
+    rows = run_query(sample_db, "Q5")
+    assert [tuple(row) for row in rows] == [("Kiran", 2), ("Latha", 2)]
+
+
+def test_q6_departments_with_more_than_one_ticket(sample_db):
+    rows = run_query(sample_db, "Q6")
+    assert [tuple(row) for row in rows] == [
+        ("Engineering", 2),
+        ("Finance", 2),
+        ("HR", 2),
+    ]
+
+
+def test_no_python_file_builds_sql_with_string_formatting():
+    app_folder = Path(__file__).resolve().parents[1] / "app"
+    sql_words = r"\b(SELECT|INSERT INTO|UPDATE|DELETE FROM)\b"
+    risky = []
+    for path in app_folder.rglob("*.py"):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            builds_with_f_string = re.search(r"\bf[\"'].*" + sql_words, line, re.IGNORECASE)
+            builds_with_format = re.search(
+                sql_words + r".*(\.format\(|%s|%\()", line, re.IGNORECASE
+            )
+            if builds_with_f_string or builds_with_format:
+                risky.append(f"{path.name}:{number}")
+    assert risky == []
