@@ -1,8 +1,10 @@
 import sqlite3
 
+import bcrypt
 import pytest
 
-from app.db.connection import connect, create_schema
+from app.db.connection import connect, create_schema, load_sample_data
+from app.dsa.category_tree import build_category_tree, print_tree
 
 
 @pytest.fixture
@@ -151,3 +153,135 @@ def test_comment_needs_an_existing_ticket(connection):
             "VALUES (?, ?, ?, ?)",
             (99, 1, "Hello", "2026-12-01 11:00:00"),
         )
+
+
+# ---------- sample data from Section 6 of the PDF ----------
+
+FAKE_DEMO_PASSWORD = "Test@1234"
+
+
+@pytest.fixture
+def sample_db():
+    conn = connect()
+    create_schema(conn)
+    load_sample_data(conn)
+    yield conn
+    conn.close()
+
+
+def count_rows(conn, table):
+    # table names come from the fixed list below, never from a user
+    queries = {
+        "departments": "SELECT COUNT(*) FROM departments",
+        "users": "SELECT COUNT(*) FROM users",
+        "categories": "SELECT COUNT(*) FROM categories",
+        "tickets": "SELECT COUNT(*) FROM tickets",
+        "ticket_history": "SELECT COUNT(*) FROM ticket_history",
+        "ticket_comments": "SELECT COUNT(*) FROM ticket_comments",
+    }
+    return conn.execute(queries[table]).fetchone()[0]
+
+
+def test_sample_data_loads_the_expected_number_of_rows(sample_db):
+    assert count_rows(sample_db, "departments") == 4
+    assert count_rows(sample_db, "users") == 6
+    assert count_rows(sample_db, "categories") == 7
+    assert count_rows(sample_db, "tickets") == 6
+    assert count_rows(sample_db, "ticket_history") == 15
+    assert count_rows(sample_db, "ticket_comments") == 3
+
+
+def test_sample_users_have_the_right_roles(sample_db):
+    rows = sample_db.execute("SELECT name, role FROM users ORDER BY id").fetchall()
+    assert [(row["name"], row["role"]) for row in rows] == [
+        ("Dev", "employee"),
+        ("Asha", "employee"),
+        ("Meena", "employee"),
+        ("Kiran", "agent"),
+        ("Latha", "agent"),
+        ("Nisha", "admin"),
+    ]
+
+
+def test_sample_password_hashes_match_the_fake_demo_password(sample_db):
+    rows = sample_db.execute("SELECT password_hash FROM users").fetchall()
+    for row in rows:
+        assert bcrypt.checkpw(
+            FAKE_DEMO_PASSWORD.encode("utf-8"), row["password_hash"].encode("utf-8")
+        )
+
+
+def test_sample_tickets_match_the_pdf_table(sample_db):
+    rows = sample_db.execute(
+        "SELECT t.id, t.title, c.name AS category, t.priority, t.status, "
+        "r.name AS requester, a.name AS assignee "
+        "FROM tickets t "
+        "JOIN categories c ON c.id = t.category_id "
+        "JOIN users r ON r.id = t.requester_id "
+        "LEFT JOIN users a ON a.id = t.assignee_id "
+        "ORDER BY t.id"
+    ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        (1, "VPN not connecting", "Network", "High", "Open", "Dev", "Kiran"),
+        (
+            2,
+            "Laptop battery drains fast",
+            "Hardware",
+            "High",
+            "InProgress",
+            "Asha",
+            "Latha",
+        ),
+        (3, "Printer jam on floor 2", "Hardware", "Low", "Open", "Meena", None),
+        (
+            4,
+            "Cannot open Excel files",
+            "Software",
+            "Medium",
+            "Resolved",
+            "Asha",
+            "Kiran",
+        ),
+        (5, "Email sync failing", "Software", "Critical", "Open", "Dev", None),
+        (6, "Monitor flickering", "Hardware", "Medium", "Resolved", "Meena", "Latha"),
+    ]
+
+
+def test_sql_sample_data_agrees_with_the_python_sample_tickets(
+    sample_db, sample_tickets
+):
+    rows = sample_db.execute("SELECT * FROM tickets ORDER BY id").fetchall()
+    for row, ticket in zip(rows, sample_tickets, strict=True):
+        assert row["id"] == ticket.id
+        assert row["category_id"] == ticket.category_id
+        assert row["priority"] == ticket.priority
+        assert row["status"] == ticket.status
+        assert row["requester_id"] == ticket.requester_id
+        assert row["assignee_id"] == ticket.assignee_id
+        assert row["created_at"] == ticket.created_at.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def test_ticket_two_history_is_created_assigned_then_in_progress(sample_db):
+    rows = sample_db.execute(
+        "SELECT event, old_value, new_value FROM ticket_history "
+        "WHERE ticket_id = ? ORDER BY created_at",
+        (2,),
+    ).fetchall()
+    assert [tuple(row) for row in rows] == [
+        ("created", None, None),
+        ("assigned", None, "13"),
+        ("status", "Open", "InProgress"),
+    ]
+
+
+def test_categories_from_the_database_build_the_pdf_tree(sample_db, capsys):
+    rows = [
+        (row["id"], row["name"], row["parent_id"])
+        for row in sample_db.execute(
+            "SELECT id, name, parent_id FROM categories ORDER BY id"
+        )
+    ]
+    print_tree(build_category_tree(rows))
+    assert capsys.readouterr().out == (
+        "Network\nHardware\n  Laptop\n    Battery\n  Printer\nSoftware\n  Office\n"
+    )
