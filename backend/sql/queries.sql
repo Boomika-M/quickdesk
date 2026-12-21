@@ -70,3 +70,25 @@ JOIN departments d ON d.id = u.department_id
 GROUP BY d.id, d.name
 HAVING COUNT(t.id) > 1
 ORDER BY ticket_count DESC, d.name;
+
+-- Q7: Tickets older than the average age of the open tickets (uses a subquery).
+-- A ticket's age is "now minus created time", so being older than the average age
+-- is the same as being created before the average created time. No need for "now".
+-- Open means status 'Open'. The inner SELECT is the subquery.
+SELECT t.id AS ticket_id, t.title, t.status, t.created_at
+FROM tickets t
+WHERE julianday(t.created_at) < (
+    SELECT AVG(julianday(o.created_at))
+    FROM tickets o
+    WHERE o.status = 'Open'
+)
+ORDER BY t.created_at;
+
+-- Q8: Top 3 requesters by number of tickets. When counts are equal, the name decides,
+-- so the answer is always the same. LIMIT keeps the first three rows.
+SELECT u.name AS requester, COUNT(t.id) AS ticket_count
+FROM users u
+JOIN tickets t ON t.requester_id = u.id
+GROUP BY u.id, u.name
+ORDER BY ticket_count DESC, u.name
+LIMIT 3;
