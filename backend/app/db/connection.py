@@ -25,6 +25,10 @@ def create_schema(connection):
     run_sql_file(connection, "schema.sql")
 
 
+def load_sample_data(connection):
+    run_sql_file(connection, "sample_data.sql")
+
+
 if __name__ == "__main__":
     demo = connect()
     create_schema(demo)
