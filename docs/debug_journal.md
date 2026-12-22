@@ -43,3 +43,31 @@ Symptom: After adding the duplicate detection tests, git status showed test_oop.
 Cause: I pasted the new tests into test_oop.py instead of test_dsa.py. The two file names look alike.
 Fix: Restored test_oop.py with git restore, pasted the tests into test_dsa.py and committed them as a separate test commit.
 How I checked it: git status showed only test_dsa.py modified, and the test count went up as expected.
+
+BUG 7: New test import broke an old test
+Date: Dec 22 (Stage 4, database writes)
+Symptom: After importing insert_ticket from app/db/writes.py into test_sql.py, ruff reported F811 (redefinition) and two new tests failed with "insert_ticket() takes 1 positional argument but 7 were given". After renaming the calls, an older test (test_resolved_time_cannot_be_before_created_time) failed too.
+Cause: test_sql.py already had its own helper called insert_ticket, so the import was hidden by the helper. The rename was done with a search and replace that also matched a call inside the older test.
+Fix: Imported the new function under another name (insert_ticket as save_new_ticket) and put the older test's call back to the helper.
+How I checked it: git diff showed only added lines in test_sql.py and no changed old lines, ruff check passed and all 212 tests passed.
+
+BUG 8: ruff B008 on FastAPI dependencies
+Date: Dec 22 (Stage 4, token check)
+Symptom: ruff check reported B008 "Do not perform function call Depends in parameter defaults" in app/api/dependencies.py.
+Cause: I wrote the dependencies in the older FastAPI style, credentials = Depends(bearer), as a default value.
+Fix: Switched to the Annotated style that FastAPI recommends, and added short names (Connection, CurrentUser, State) so every endpoint uses the same form.
+How I checked it: ruff check passed, and the API tests for 401 (no token, changed token) still passed.
+
+BUG 9: Broken JSON gave 422 instead of 400
+Date: Dec 22 (Stage 4, error format)
+Symptom: Sending "{bad" as the body of POST /api/tickets returned 422 "Input should be a valid dictionary" instead of 400 BAD_REQUEST.
+Cause: My test request had no Content-Type: application/json header, so FastAPI did not try to read the body as JSON and only reported a wrong type. With the header, FastAPI reports json_invalid, which my handler turns into 400.
+Fix: Kept the handler and made the test send the Content-Type header, like a real browser or curl request with -H "Content-Type: application/json".
+How I checked it: test_body_that_is_not_json_gives_400 passes and returns {"error": {"code": "BAD_REQUEST", ...}}.
+
+BUG 10: Warning on every API test run
+Date: Dec 22 (Stage 4, API tests)
+Symptom: pytest printed "StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead".
+Cause: The installed Starlette version expects the newer httpx2 package for its test client.
+Fix: Installed httpx2 and added it (with httpcore2 and truststore) to requirements.txt.
+How I checked it: The full test run showed 248 passed with no warnings.

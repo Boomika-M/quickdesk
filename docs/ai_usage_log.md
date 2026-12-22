@@ -81,3 +81,43 @@ Prompt (summary): Asked for insertion sort of tickets by due time.
 AI output (summary): Noticed that tickets have no due time and proposed defining it as created time plus SLA hours by priority (Critical 4, High 8, Medium 24, Low 72).
 What I checked: Searched the PDF. Due time appears only in D7, and the SLA timer only as a stretch goal, so the document gives no definition. Checked the sorted order of the six sample tickets by hand against the code and compared with Python sorted().
 Defect found and fix: A gap in the requirement rather than a bug. Accepted the SLA definition, wrote it as my own assumption in complexity.md and the report, and noted that the hours are my choice.
+
+ENTRY 11
+Date: Dec 22
+Task: Token login (Stage 4)
+Prompt (summary): Asked for token login that follows Section 4.4 of the PDF.
+AI output (summary): A token made of user id and expiry time, signed with HMAC-SHA256 and SECRET_KEY from .env, using only the Python standard library instead of a JWT package.
+What I checked: Wrote tests for a changed user id inside the token, an expired token and a token signed with another key. Checked that SECRET_KEY is only in .env (ignored by Git) and that .env.example has a fake value.
+Defect found and fix: No defect. Kept the standard-library version so there is one package less to explain, and added a check that refuses to start when SECRET_KEY is missing or shorter than 16 characters.
+
+ENTRY 12
+Date: Dec 22
+Task: Validation messages (Stage 4)
+Prompt (summary): Asked for input validation on the ticket form fields.
+AI output (summary): Pydantic models with minimum lengths for title and description.
+What I checked: Compared the error reply with the PDF example: 422 {"error": {"code": "VALIDATION_ERROR", "message": "title must be at least 5 characters"}}.
+Defect found and fix: Pydantic's own message is "String should have at least 5 characters", which does not match the PDF. Added friendly_message() in app/api/errors.py that writes "title must be at least 5 characters", and a test that checks the exact reply. Also refused unknown fields so a request cannot send "role": "admin".
+
+ENTRY 13
+Date: Dec 22
+Task: Role checks on the server (Stage 4)
+Prompt (summary): Asked where to check roles so that hiding buttons in React is not the only protection.
+AI output (summary): Use @require_role from Stage 1 on the service functions (status change, queue, undo, reports, categories) and can_do() for "own tickets only" checks.
+What I checked: Section 6.4 example (employee PATCH /api/tickets/3 gives 403 "Only agents can change status"). Wrote tests that an employee cannot open another employee's ticket, an agent cannot see reports, and the ticket stays unchanged after a 403.
+Defect found and fix: No defect. This also fixed a gap from my report review: the decorators were only used in tests before, now the real endpoints go through them.
+
+ENTRY 14
+Date: Dec 22
+Task: Next ticket in the API (D1)
+Prompt (summary): Asked how GET /api/agent/next should work with the database.
+AI output (summary): Build the TicketQueue from the Open tickets only, so a ticket leaves the queue once an agent takes it (assigns it and sets InProgress).
+What I checked: Compared with the D1 example in Section 6.3 (T5, T1, T2, T3). In the API, T2 is already InProgress, so the order is T5, T1, T3. The Stage 2 tests still reproduce the PDF example with the queue class itself.
+Defect found and fix: A gap in the requirement rather than a bug: the PDF does not say what "taken" means in the database. Decided that Open means waiting, wrote it in the service docstring and tested it in test_next_ticket_follows_priority_then_age.
+
+ENTRY 15
+Date: Dec 22
+Task: Status change and the undo stack (D2)
+Prompt (summary): Asked for PATCH /api/tickets/{id} to save the status change and remember it for undo.
+AI output (summary): First version wrapped the transition check and the save in one try block and removed the undo action with several nested if checks when anything failed.
+What I checked: Read the code against record_status_change(): it raises InvalidTransitionError before it pushes anything, so the nested checks were not needed for that case.
+Defect found and fix: The code was harder to explain than needed. Simplified it: check the move first, then save; only if the database save fails, pop the action and restore the old status. Test test_not_allowed_status_change_gives_409_and_changes_nothing checks that the status and the undo stack stay the same.
