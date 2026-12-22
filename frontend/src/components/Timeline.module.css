@@ -1,0 +1,40 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 1rem;
+  border-left: 2px solid var(--color-border);
+}
+
+.item {
+  position: relative;
+  padding: 0 0 1rem 0.75rem;
+}
+
+.item::before {
+  content: "";
+  position: absolute;
+  left: -1.45rem;
+  top: 0.35rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--color-primary);
+  border: 2px solid var(--color-surface);
+}
+
+.text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.time {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.end {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  padding-left: 0.75rem;
+}

@@ -71,3 +71,17 @@ Symptom: pytest printed "StarletteDeprecationWarning: Using httpx with starlette
 Cause: The installed Starlette version expects the newer httpx2 package for its test client.
 Fix: Installed httpx2 and added it (with httpcore2 and truststore) to requirements.txt.
 How I checked it: The full test run showed 248 passed with no warnings.
+
+BUG 11: oxlint warnings in useFetch and two page files
+Date: Dec 22 (Stage 5, React)
+Symptom: npx oxlint reported "set-state-in-effect" in hooks/useFetch.js, and "only-export-components" in the files that exported homeFor and validateTicket next to the page components.
+Cause: useFetch called setLoading(true) at the start of the effect, which makes an extra render. Exporting plain functions from a component file stops Vite fast refresh from working for that file.
+Fix: useFetch now works out loading from the request key (path plus reload count) instead of storing it. Moved homeFor to utils/roles.js and stopped exporting validateTicket.
+How I checked it: npx oxlint showed no warnings, npx vite build passed, and the loading spinner still shows when the list reloads.
+
+BUG 12: Undo message disappeared on the agent dashboard
+Date: Dec 22 (Stage 5, agent dashboard)
+Symptom: After clicking "Undo last action" the green "Undone: ..." message flashed and was gone.
+Cause: The shared run() helper set the message inside the undo function and then cleared it again with setMessage('') after the request.
+Fix: Each action now returns its message text, and run() shows the returned text after the request succeeds.
+How I checked it: Logged in as Kiran, took T5, clicked undo. The message "Undone: status T5: Open -> InProgress" stayed and only "assign T5: None -> 12" was left in the undo list.

@@ -1,0 +1,21 @@
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+/* Priority colours: the more urgent, the stronger the colour. */
+.Critical { background: #fdecea; color: #b42318; border-color: #f5b5ae; }
+.High     { background: #fff1e5; color: #b54708; border-color: #f9c999; }
+.Medium   { background: #fff8db; color: #8a6a00; border-color: #f0dc8a; }
+.Low      { background: #eef2f6; color: #475467; border-color: #d0d5dd; }
+
+/* Status colours */
+.Open       { background: #e8f1fd; color: #175cd3; border-color: #b2ccf5; }
+.InProgress { background: #f1ecfd; color: #5925dc; border-color: #cdbdf7; }
+.Resolved   { background: #e6f4ea; color: #1e7b45; border-color: #a9dbb8; }
+.Closed     { background: #eef2f6; color: #475467; border-color: #d0d5dd; }

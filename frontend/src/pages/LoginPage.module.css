@@ -1,0 +1,31 @@
+.page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.box {
+  width: 100%;
+  max-width: 400px;
+}
+
+.brand {
+  color: var(--color-primary);
+  margin-bottom: 0.25rem;
+}
+
+.subtitle {
+  color: var(--color-muted);
+  margin: 0 0 1.25rem;
+}
+
+.submit {
+  width: 100%;
+}
+
+.users {
+  margin: 1.25rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
