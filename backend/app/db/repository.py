@@ -184,6 +184,8 @@ def _history_event(row):
         text = f"Created by {row['actor_name']}"
     elif row["event"] == "assigned":
         text = f"Assigned to {row['assignee_name']}"
+    elif row["event"] == "unassigned":
+        text = "Unassigned"
     else:
         text = f"Status {row['old_value']} to {row['new_value']}"
     return AuditEvent(text, row["actor_id"], parse_time(row["created_at"]))
@@ -195,3 +197,49 @@ def load_category_tree(connection):
         "SELECT id, name, parent_id FROM categories ORDER BY id"
     ).fetchall()
     return build_category_tree([(r["id"], r["name"], r["parent_id"]) for r in rows])
+
+
+# ---------- extra reads for the API ----------
+
+
+def list_comments(connection, ticket_id):
+    """Comments of one ticket with the author's name, oldest first."""
+    rows = connection.execute(
+        "SELECT c.id, c.body, c.created_at, c.author_id, u.name AS author_name "
+        "FROM ticket_comments c JOIN users u ON u.id = c.author_id "
+        "WHERE c.ticket_id = ? ORDER BY c.created_at, c.id",
+        (ticket_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def user_names(connection):
+    """{user id: name}, so ticket lists can show names without one query per row."""
+    rows = connection.execute("SELECT id, name FROM users").fetchall()
+    return {row["id"]: row["name"] for row in rows}
+
+
+def category_names(connection):
+    rows = connection.execute("SELECT id, name FROM categories").fetchall()
+    return {row["id"]: row["name"] for row in rows}
+
+
+def list_agents(connection):
+    """Agents that tickets can be assigned to (for the agent dashboard)."""
+    rows = connection.execute(
+        "SELECT id, name FROM users WHERE role = 'agent' ORDER BY name"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def recent_tickets(connection, since):
+    """Tickets created after `since`, used to fill the duplicate detector (D3)."""
+    rows = connection.execute(
+        "SELECT id, title, requester_id, created_at FROM tickets "
+        "WHERE created_at >= ? ORDER BY created_at",
+        (since.strftime(TIME_FORMAT),),
+    ).fetchall()
+    return [
+        (row["id"], row["title"], row["requester_id"], parse_time(row["created_at"]))
+        for row in rows
+    ]
