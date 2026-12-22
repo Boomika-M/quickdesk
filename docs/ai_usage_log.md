@@ -121,3 +121,27 @@ Prompt (summary): Asked for PATCH /api/tickets/{id} to save the status change an
 AI output (summary): First version wrapped the transition check and the save in one try block and removed the undo action with several nested if checks when anything failed.
 What I checked: Read the code against record_status_change(): it raises InvalidTransitionError before it pushes anything, so the nested checks were not needed for that case.
 Defect found and fix: The code was harder to explain than needed. Simplified it: check the move first, then save; only if the database save fails, pop the action and restore the old status. Test test_not_allowed_status_change_gives_409_and_changes_nothing checks that the status and the undo stack stay the same.
+
+ENTRY 16
+Date: Dec 22
+Task: useFetch hook (R4)
+Prompt (summary): Asked for a custom hook that loads data from the API with loading, error and empty states.
+AI output (summary): A hook with useEffect and fetch that cancels the request with an AbortController when the path changes or the page closes, and a reload() function.
+What I checked: Opened a ticket and quickly switched to another one, and checked that only the data for the current path is shown. Read the R4 requirement again, which asks for cleanup of effects. Ran npx oxlint.
+Defect found and fix: oxlint warned about setting state at the start of the effect (BUG 11). Changed the hook to work out loading from the request key instead of storing it.
+
+ENTRY 17
+Date: Dec 22
+Task: Protected routes (R2)
+Prompt (summary): Asked how to block pages by role in React.
+AI output (summary): A ProtectedRoute component that sends logged-out users to /login and users with the wrong role to their own home page.
+What I checked: Tried /agent as Dev and /admin/reports as Kiran in the browser, and called the API directly with Dev's token.
+Defect found and fix: No defect. Wrote in the code comment that this only hides pages, and the real check is on the server (403 from @require_role), which the API tests already cover.
+
+ENTRY 18
+Date: Dec 22
+Task: Token storage in the browser (Stage 5)
+Prompt (summary): Asked where to keep the login token in React.
+AI output (summary): Keep the token in sessionStorage, check it with GET /api/auth/me when the app starts, and remove it on logout or a 401.
+What I checked: Compared with the security rules in the PDF. Reloaded the page (still logged in), closed the tab (logged out), and checked that the token is not in the URL or the server log.
+Defect found and fix: No defect. sessionStorage was kept because closing the tab ends the login, which is safer than localStorage for a shared office PC.
