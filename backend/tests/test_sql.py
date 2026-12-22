@@ -9,11 +9,27 @@ import pytest
 from app.db.assignments import assign_ticket
 from app.db.connection import connect, create_schema, load_sample_data
 from app.db.demo_index import main as run_index_demo
+from app.db.demo_injection import main as run_injection_demo
 from app.db.demo_transaction import main as run_demo
 from app.db.queries import load_queries, run_query
 from app.db.query_plan import create_index, find_tickets, plan_for
+from app.db.repository import (
+    get_ticket,
+    get_user,
+    get_user_by_email,
+    list_tickets,
+    load_audit_trail,
+    load_category_tree,
+    load_queue,
+    stream_all_tickets,
+)
 from app.domain.exceptions import InvalidTicketError
-from app.dsa.category_tree import build_category_tree, print_tree
+from app.domain.users import Agent
+from app.dsa.category_tree import (
+    build_category_tree,
+    count_tickets_for_category,
+    print_tree,
+)
 
 
 @pytest.fixture
@@ -500,6 +516,144 @@ def test_the_demo_shows_a_success_and_a_rollback(capsys):
     assert "SUCCESS RUN" in output
     assert "FAILURE RUN" in output
     assert "FOREIGN KEY constraint failed" in output
+
+
+# ---------- Python data access: users and tickets (S5) ----------
+
+
+def test_get_user_builds_the_right_class_with_a_working_password(sample_db):
+    kiran = get_user(sample_db, 12)
+    assert isinstance(kiran, Agent)
+    assert kiran.check_password(FAKE_DEMO_PASSWORD) is True
+    assert kiran.check_password("wrong-password") is False
+    assert kiran.can_do("change_status") is True
+
+
+def test_get_user_by_email_ignores_capital_letters(sample_db):
+    user = get_user_by_email(sample_db, "KIRAN@Brightway.example")
+    assert user.name == "Kiran"
+
+
+def test_unknown_user_is_none(sample_db):
+    assert get_user(sample_db, 999) is None
+    assert get_user_by_email(sample_db, "nobody@brightway.example") is None
+
+
+def test_get_ticket_matches_the_python_sample_tickets(sample_db, sample_tickets):
+    for expected in sample_tickets:
+        ticket = get_ticket(sample_db, expected.id)
+        assert ticket.title == expected.title
+        assert ticket.priority == expected.priority
+        assert ticket.status == expected.status
+        assert ticket.assignee_id == expected.assignee_id
+        assert ticket.created_at == expected.created_at
+        assert ticket.resolved_at == expected.resolved_at
+
+
+def test_missing_ticket_is_none(sample_db):
+    assert get_ticket(sample_db, 99) is None
+
+
+def ids_of(tickets):
+    return [ticket.id for ticket in tickets]
+
+
+def test_list_without_filters_gives_newest_first(sample_db):
+    assert ids_of(list_tickets(sample_db)) == [3, 5, 2, 1, 6, 4]
+
+
+def test_list_filters_by_status_and_priority(sample_db):
+    assert ids_of(list_tickets(sample_db, status="Open")) == [3, 5, 1]
+    assert ids_of(list_tickets(sample_db, priority="High")) == [2, 1]
+    assert ids_of(list_tickets(sample_db, status="Open", priority="Critical")) == [5]
+
+
+def test_list_filters_by_requester(sample_db):
+    assert ids_of(list_tickets(sample_db, requester_id=2)) == [2, 4]  # Asha's tickets
+
+
+def test_list_search_ignores_capitals(sample_db):
+    assert ids_of(list_tickets(sample_db, search="printer")) == [3]
+    assert ids_of(list_tickets(sample_db, search="VPN")) == [1]
+
+
+def test_search_treats_percent_as_a_normal_character(sample_db):
+    insert_ticket(sample_db, title="Disk 100% full")
+    found = list_tickets(sample_db, search="%")
+    assert [ticket.title for ticket in found] == ["Disk 100% full"]
+
+
+def test_list_can_sort_oldest_first_or_by_priority(sample_db):
+    assert ids_of(list_tickets(sample_db, sort="oldest")) == [4, 6, 1, 2, 5, 3]
+    assert ids_of(list_tickets(sample_db, sort="priority")) == [5, 1, 2, 4, 6, 3]
+
+
+def test_unknown_sort_is_refused(sample_db):
+    with pytest.raises(ValueError):
+        list_tickets(sample_db, sort="newest; DROP TABLE tickets")
+
+
+# ---------- SQL injection is harmless (S5) ----------
+
+INJECTION_TEXTS = [
+    "'; DROP TABLE tickets; --",
+    "' OR '1'='1",
+    "x%' UNION SELECT password_hash FROM users --",
+]
+
+
+@pytest.mark.parametrize("attack", INJECTION_TEXTS)
+def test_injection_text_in_the_search_box_finds_nothing_and_harms_nothing(
+    sample_db, attack
+):
+    assert list_tickets(sample_db, search=attack) == []
+    assert count_rows(sample_db, "tickets") == 6
+
+
+def test_injection_text_in_a_filter_matches_nothing(sample_db):
+    assert list_tickets(sample_db, status="Open' OR '1'='1") == []
+
+
+def test_injection_text_as_a_login_email_finds_no_user(sample_db):
+    assert get_user_by_email(sample_db, "' OR 1=1 --") is None
+
+
+def test_the_injection_demo_reports_that_everything_is_intact(capsys):
+    run_injection_demo()
+    output = capsys.readouterr().out
+    assert "tickets found: 0" in output
+    assert "All tables are intact" in output
+
+
+# ---------- the Stage 1 and 2 code now reads from the database ----------
+
+
+def test_stream_all_tickets_reads_the_database_in_batches(sample_db):
+    batches = list(stream_all_tickets(sample_db, 4))
+    assert [len(batch) for batch in batches] == [4, 2]
+    assert [t.id for batch in batches for t in batch] == [1, 2, 3, 4, 5, 6]
+
+
+def test_queue_built_from_the_database_gives_the_pdf_order(sample_db):
+    queue = load_queue(sample_db)
+    assert [queue.next_ticket().id for _ in range(4)] == [5, 1, 2, 3]
+
+
+def test_audit_trail_from_the_database_matches_the_pdf_timeline(sample_db):
+    trail = load_audit_trail(sample_db, 2)
+    assert trail.timeline_text() == (
+        "Created by Asha -> Assigned to Latha -> Status Open to InProgress -> end"
+    )
+
+
+def test_audit_trail_of_an_unknown_ticket_is_empty(sample_db):
+    assert load_audit_trail(sample_db, 99).timeline_text() == "end"
+
+
+def test_category_branch_count_uses_database_tickets(sample_db):
+    roots = load_category_tree(sample_db)
+    tickets = list_tickets(sample_db)
+    assert count_tickets_for_category(roots, 2, tickets) == 3  # Hardware branch
 
 
 # ---------- index and query plans (S4, Q10) ----------
