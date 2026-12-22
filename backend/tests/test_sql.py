@@ -1,12 +1,16 @@
 import re
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 import bcrypt
 import pytest
 
+from app.db.assignments import assign_ticket
 from app.db.connection import connect, create_schema, load_sample_data
+from app.db.demo_transaction import main as run_demo
 from app.db.queries import load_queries, run_query
+from app.domain.exceptions import InvalidTicketError
 from app.dsa.category_tree import build_category_tree, print_tree
 
 
@@ -408,3 +412,89 @@ def test_q8_ranks_by_count_and_keeps_only_three(sample_db):
     insert_ticket(sample_db, requester_id=3)  # Meena now has 4
     rows = run_query(sample_db, "Q8")
     assert [tuple(row) for row in rows] == [("Meena", 4), ("Asha", 2), ("Dev", 2)]
+
+
+# ---------- assign_ticket as one transaction (S3, Q9) ----------
+
+
+def ticket_state(conn, ticket_id):
+    """The assignee id and the number of history rows of one ticket."""
+    assignee = conn.execute(
+        "SELECT assignee_id FROM tickets WHERE id = ?", (ticket_id,)
+    ).fetchone()[0]
+    history = conn.execute(
+        "SELECT COUNT(*) FROM ticket_history WHERE ticket_id = ?", (ticket_id,)
+    ).fetchone()[0]
+    return assignee, history
+
+
+def test_queries_file_has_q9_with_the_transaction_steps():
+    q9 = load_queries()["Q9"]
+    assert "BEGIN" in q9
+    assert "COMMIT" in q9
+
+
+def test_successful_assignment_updates_the_ticket_and_writes_history(sample_db):
+    when = datetime(2026, 12, 3, 9, 30)
+    history_id = assign_ticket(sample_db, 3, 12, actor_id=12, when=when)
+
+    assert ticket_state(sample_db, 3) == (12, 2)
+    row = sample_db.execute(
+        "SELECT * FROM ticket_history WHERE id = ?", (history_id,)
+    ).fetchone()
+    assert row["event"] == "assigned"
+    assert row["old_value"] is None
+    assert row["new_value"] == "12"
+    assert row["actor_id"] == 12
+    assert row["created_at"] == "2026-12-03 09:30:00"
+
+
+def test_reassignment_records_the_old_and_new_agent(sample_db):
+    # Kiran (12) to Latha (13), done by the admin (14)
+    history_id = assign_ticket(sample_db, 1, 13, actor_id=14)
+    row = sample_db.execute(
+        "SELECT old_value, new_value FROM ticket_history WHERE id = ?", (history_id,)
+    ).fetchone()
+    assert (row["old_value"], row["new_value"]) == ("12", "13")
+
+
+def test_failure_halfway_rolls_back_the_ticket_update(sample_db):
+    before = ticket_state(sample_db, 5)  # (None, 1)
+    with pytest.raises(sqlite3.IntegrityError):
+        # the history row fails because user 999 does not exist, after the UPDATE ran
+        assign_ticket(sample_db, 5, 13, actor_id=999)
+    assert ticket_state(sample_db, 5) == before
+    assert sample_db.in_transaction is False
+
+
+def test_unknown_ticket_changes_nothing(sample_db):
+    with pytest.raises(InvalidTicketError):
+        assign_ticket(sample_db, 99, 12, actor_id=12)
+    assert sample_db.in_transaction is False
+
+
+def test_a_user_who_is_not_an_agent_cannot_be_assigned(sample_db):
+    before = ticket_state(sample_db, 3)
+    with pytest.raises(InvalidTicketError):
+        assign_ticket(sample_db, 3, 1, actor_id=14)  # user 1 is Dev, an employee
+    assert ticket_state(sample_db, 3) == before
+
+
+def test_an_unknown_agent_cannot_be_assigned(sample_db):
+    with pytest.raises(InvalidTicketError):
+        assign_ticket(sample_db, 3, 999, actor_id=14)
+
+
+def test_assign_refuses_to_start_inside_another_transaction(sample_db):
+    sample_db.execute("UPDATE tickets SET title = ? WHERE id = ?", ("Changed", 3))
+    with pytest.raises(RuntimeError):
+        assign_ticket(sample_db, 3, 12, actor_id=12)
+    sample_db.rollback()
+
+
+def test_the_demo_shows_a_success_and_a_rollback(capsys):
+    run_demo()
+    output = capsys.readouterr().out
+    assert "SUCCESS RUN" in output
+    assert "FAILURE RUN" in output
+    assert "FOREIGN KEY constraint failed" in output
