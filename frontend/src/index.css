@@ -115,3 +115,13 @@ label {
   font-size: 0.875rem;
   margin: 0.25rem 0 0;
 }
+
+/* Hidden on screen but still read by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
