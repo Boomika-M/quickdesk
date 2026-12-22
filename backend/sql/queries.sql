@@ -101,3 +101,11 @@ UPDATE tickets SET assignee_id = ? WHERE id = ?;
 INSERT INTO ticket_history (ticket_id, actor_id, event, old_value, new_value, created_at)
 VALUES (?, ?, 'assigned', ?, ?, ?);
 COMMIT;
+
+-- Q10: Index on tickets(status, priority), with the query plan before and after.
+-- The index is created by sql/index.sql. EXPLAIN QUERY PLAN shows how SQLite will run
+-- a query. Before the index it reads every row ("SCAN"). After it, it jumps straight
+-- to the matching rows ("SEARCH ... USING INDEX"). app/db/demo_index.py prints both.
+EXPLAIN QUERY PLAN
+SELECT id, title FROM tickets WHERE status = ? AND priority = ?;
+CREATE INDEX idx_tickets_status_priority ON tickets (status, priority);
