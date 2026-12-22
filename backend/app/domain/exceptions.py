@@ -35,3 +35,22 @@ class DuplicateTicketError(QuickDeskError):
     def __init__(self, original_ticket_id):
         super().__init__(f"Possible duplicate of ticket {original_ticket_id}")
         self.original_ticket_id = original_ticket_id
+
+
+# Used by the service layer and the API (Stage 4)
+class AuthenticationError(QuickDeskError):
+    """Wrong email or password, or a missing or bad token."""
+
+    code = "UNAUTHORIZED"
+
+
+class TicketNotFoundError(QuickDeskError):
+    """No ticket has the requested id."""
+
+    code = "NOT_FOUND"
+
+
+class NothingToUndoError(QuickDeskError):
+    """The agent asked for undo but has no recent actions."""
+
+    code = "NOTHING_TO_UNDO"
