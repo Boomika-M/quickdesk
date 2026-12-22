@@ -2,13 +2,9 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorMessage } from '../components/StateMessage'
 import { useAuth } from '../hooks/useAuth'
+import { homeFor } from '../utils/roles'
 import pageStyles from './Page.module.css'
 import styles from './LoginPage.module.css'
-
-// Where each role lands after logging in.
-export function homeFor(user) {
-  return user.role === 'employee' ? '/tickets' : '/agent'
-}
 
 function validate(email, password) {
   const errors = {}
