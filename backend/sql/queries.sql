@@ -92,3 +92,12 @@ JOIN tickets t ON t.requester_id = u.id
 GROUP BY u.id, u.name
 ORDER BY ticket_count DESC, u.name
 LIMIT 3;
+
+-- Q9: Assign a ticket in ONE transaction. The Python version is assign_ticket() in
+-- app/db/assignments.py. The update and the history row succeed together, or neither
+-- stays in the database: on any error the Python code runs ROLLBACK instead of COMMIT.
+BEGIN IMMEDIATE;
+UPDATE tickets SET assignee_id = ? WHERE id = ?;
+INSERT INTO ticket_history (ticket_id, actor_id, event, old_value, new_value, created_at)
+VALUES (?, ?, 'assigned', ?, ?, ?);
+COMMIT;
