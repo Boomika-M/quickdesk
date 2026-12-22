@@ -8,8 +8,10 @@ import pytest
 
 from app.db.assignments import assign_ticket
 from app.db.connection import connect, create_schema, load_sample_data
+from app.db.demo_index import main as run_index_demo
 from app.db.demo_transaction import main as run_demo
 from app.db.queries import load_queries, run_query
+from app.db.query_plan import create_index, find_tickets, plan_for
 from app.domain.exceptions import InvalidTicketError
 from app.dsa.category_tree import build_category_tree, print_tree
 
@@ -498,3 +500,56 @@ def test_the_demo_shows_a_success_and_a_rollback(capsys):
     assert "SUCCESS RUN" in output
     assert "FAILURE RUN" in output
     assert "FOREIGN KEY constraint failed" in output
+
+
+# ---------- index and query plans (S4, Q10) ----------
+
+INDEX_NAME = "idx_tickets_status_priority"
+
+
+def index_exists(conn):
+    row = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?",
+        (INDEX_NAME,),
+    ).fetchone()
+    return row is not None
+
+
+def test_queries_file_has_q10_with_the_index_and_the_plan():
+    q10 = load_queries()["Q10"]
+    assert "EXPLAIN QUERY PLAN" in q10
+    assert "CREATE INDEX" in q10
+
+
+def test_the_index_is_not_part_of_the_schema(sample_db):
+    assert index_exists(sample_db) is False
+
+
+def test_plan_before_the_index_scans_the_whole_table(sample_db):
+    plan = " ".join(plan_for(sample_db, "Open", "Critical"))
+    assert "SCAN" in plan
+    assert "USING INDEX" not in plan
+
+
+def test_plan_after_the_index_searches_with_it(sample_db):
+    create_index(sample_db)
+    assert index_exists(sample_db) is True
+    plan = " ".join(plan_for(sample_db, "Open", "Critical"))
+    assert "SEARCH" in plan
+    assert INDEX_NAME in plan
+
+
+def test_the_index_changes_the_speed_not_the_answer(sample_db):
+    before = [tuple(row) for row in find_tickets(sample_db, "Open", "High")]
+    create_index(sample_db)
+    after = [tuple(row) for row in find_tickets(sample_db, "Open", "High")]
+    assert before == after == [(1, "VPN not connecting")]
+
+
+def test_the_index_demo_prints_both_plans(capsys):
+    run_index_demo(ticket_count=2000, repeats=5)
+    output = capsys.readouterr().out
+    assert "BEFORE the index" in output
+    assert "AFTER the index" in output
+    assert "SCAN" in output
+    assert "USING INDEX" in output
