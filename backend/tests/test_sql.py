@@ -17,12 +17,22 @@ from app.db.repository import (
     get_ticket,
     get_user,
     get_user_by_email,
+    list_comments,
     list_tickets,
     load_audit_trail,
     load_category_tree,
     load_queue,
+    recent_tickets,
     stream_all_tickets,
+    user_names,
 )
+from app.db.writes import (
+    insert_category,
+    insert_comment,
+    set_assignee,
+    update_status,
+)
+from app.db.writes import insert_ticket as save_new_ticket
 from app.domain.exceptions import InvalidTicketError
 from app.domain.users import Agent
 from app.dsa.category_tree import (
@@ -707,3 +717,89 @@ def test_the_index_demo_prints_both_plans(capsys):
     assert "AFTER the index" in output
     assert "SCAN" in output
     assert "USING INDEX" in output
+
+
+# ---------- writes used by the API (each in one transaction) ----------
+
+NEW_TIME = datetime(2026, 12, 3, 9, 12)
+
+
+def history_count(conn, ticket_id):
+    return conn.execute(
+        "SELECT COUNT(*) FROM ticket_history WHERE ticket_id = ?", (ticket_id,)
+    ).fetchone()[0]
+
+
+def test_insert_ticket_saves_the_ticket_and_a_created_row(sample_db):
+    ticket_id = save_new_ticket(
+        sample_db,
+        "Keyboard keys stuck",
+        "Several keys stick.",
+        4,
+        "Medium",
+        1,
+        NEW_TIME,
+    )
+    assert ticket_id == 7
+    ticket = get_ticket(sample_db, 7)
+    assert (ticket.status, ticket.priority, ticket.created_at) == (
+        "Open",
+        "Medium",
+        NEW_TIME,
+    )
+    assert load_audit_trail(sample_db, 7).timeline_text() == "Created by Dev -> end"
+
+
+def test_insert_ticket_with_unknown_category_saves_nothing(sample_db):
+    with pytest.raises(InvalidTicketError, match="category_id 99"):
+        save_new_ticket(
+            sample_db, "Keyboard keys stuck", "x" * 20, 99, "Low", 1, NEW_TIME
+        )
+    assert count_rows(sample_db, "tickets") == 6
+    assert sample_db.in_transaction is False
+
+
+def test_update_status_saves_the_status_and_history_together(sample_db):
+    update_status(sample_db, 5, 12, "Open", "InProgress", None, NEW_TIME)
+    assert get_ticket(sample_db, 5).status == "InProgress"
+    assert load_audit_trail(sample_db, 5).timeline_text() == (
+        "Created by Dev -> Status Open to InProgress -> end"
+    )
+
+
+def test_update_status_rolls_back_when_the_history_row_fails(sample_db):
+    with pytest.raises(sqlite3.IntegrityError):
+        update_status(sample_db, 5, 999, "Open", "InProgress", None, NEW_TIME)
+    assert get_ticket(sample_db, 5).status == "Open"
+    assert history_count(sample_db, 5) == 1
+
+
+def test_set_assignee_to_nobody_writes_unassigned(sample_db):
+    set_assignee(sample_db, 1, None, 12, NEW_TIME)
+    assert get_ticket(sample_db, 1).assignee_id is None
+    assert load_audit_trail(sample_db, 1).timeline_text() == (
+        "Created by Dev -> Assigned to Kiran -> Unassigned -> end"
+    )
+
+
+def test_insert_comment_is_listed_with_the_author_name(sample_db):
+    insert_comment(sample_db, 5, 1, "Still failing after a restart.", NEW_TIME)
+    comments = list_comments(sample_db, 5)
+    assert [(c["author_name"], c["body"]) for c in comments] == [
+        ("Dev", "Still failing after a restart.")
+    ]
+
+
+def test_insert_category_refuses_a_repeated_name_and_a_missing_parent(sample_db):
+    assert insert_category(sample_db, "Monitor", parent_id=2) == 8
+    with pytest.raises(InvalidTicketError, match="already exists"):
+        insert_category(sample_db, "monitor")
+    with pytest.raises(InvalidTicketError, match="parent_id 50"):
+        insert_category(sample_db, "Mouse", parent_id=50)
+    assert count_rows(sample_db, "categories") == 8
+
+
+def test_recent_tickets_and_user_names(sample_db):
+    recent = recent_tickets(sample_db, datetime(2026, 12, 2))
+    assert [row[0] for row in recent] == [5, 3]
+    assert user_names(sample_db)[12] == "Kiran"
