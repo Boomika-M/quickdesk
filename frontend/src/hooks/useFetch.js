@@ -8,34 +8,37 @@ import { useAuth } from './useAuth'
 // role is not allowed to call that endpoint).
 export function useFetch(path) {
   const { token, logout } = useAuth()
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(path !== null)
-  const [error, setError] = useState(null)
   const [reloadCount, setReloadCount] = useState(0)
+  // The last finished request: which one it was, and what came back.
+  const [result, setResult] = useState({ key: null, path: null, data: null, error: null })
+
+  // Each request has its own key, so we can tell if the result is up to date.
+  const requestKey = path === null ? null : `${path}#${reloadCount}`
 
   useEffect(() => {
-    if (path === null) return undefined
+    if (requestKey === null) return undefined
     const controller = new AbortController()
-    setLoading(true)
-    setError(null)
 
     apiFetch(path, { token, signal: controller.signal })
-      .then(setData)
+      .then((data) => setResult({ key: requestKey, path, data, error: null }))
       .catch((problem) => {
         if (problem.name === 'AbortError') return // an outdated request we cancelled
         if (problem.status === 401) logout() // token expired: back to the login page
-        setError(problem)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        setResult({ key: requestKey, path, data: null, error: problem })
       })
 
     // Cleanup: runs when the path changes or the page closes. Cancelling the
     // old request means an old reply can never overwrite a newer one.
     return () => controller.abort()
-  }, [path, token, logout, reloadCount])
+  }, [requestKey, path, token, logout])
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), [])
 
-  return { data, loading, error, reload }
+  return {
+    // Keep showing the old data during a reload of the same path.
+    data: result.path === path ? result.data : null,
+    loading: requestKey !== null && result.key !== requestKey,
+    error: result.key === requestKey ? result.error : null,
+    reload,
+  }
 }

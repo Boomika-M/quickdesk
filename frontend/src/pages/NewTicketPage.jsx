@@ -11,7 +11,7 @@ import styles from './Page.module.css'
 const EMPTY_FORM = { title: '', description: '', category_id: '', priority: 'Medium' }
 
 // The same rules as the server (requirement R6). The server checks again.
-export function validateTicket(form) {
+function validateTicket(form) {
   const errors = {}
   if (form.title.trim().length < 5) errors.title = 'Title must be at least 5 characters'
   if (form.description.trim().length < 20) {
