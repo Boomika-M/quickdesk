@@ -1,0 +1,87 @@
+.header {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.brand {
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.2rem;
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.link {
+  color: #e3f1f2;
+  text-decoration: none;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius);
+}
+
+.link:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.role {
+  text-transform: capitalize;
+  opacity: 0.85;
+}
+
+.logout {
+  border-color: #ffffff;
+  background: transparent;
+  padding: 0.3rem 0.75rem;
+}
+
+.logout:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2rem;
+}
+
+@media (max-width: 600px) {
+  .inner {
+    gap: 0.5rem;
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .user {
+    margin-left: auto;
+  }
+}
