@@ -23,13 +23,13 @@ export function AgentDashboard() {
     mine.reload()
   }
 
-  async function run(work, successText) {
+  // work() returns the text to show when it succeeds.
+  async function run(work) {
     setBusy(true)
     setError(null)
     setMessage('')
     try {
-      await work()
-      setMessage(successText)
+      setMessage(await work())
       reloadAll()
     } catch (problem) {
       setError(problem)
@@ -41,34 +41,32 @@ export function AgentDashboard() {
   function takeNext() {
     const ticket = next.data.ticket
     // Assign to me and start work: two actions on my undo stack.
-    return run(
-      () =>
-        apiFetch(`/tickets/${ticket.id}`, {
-          method: 'PATCH',
-          token,
-          body: { assignee_id: user.id, status: 'InProgress' },
-        }),
-      `You took ticket ${ticket.id}.`,
-    )
+    return run(async () => {
+      await apiFetch(`/tickets/${ticket.id}`, {
+        method: 'PATCH',
+        token,
+        body: { assignee_id: user.id, status: 'InProgress' },
+      })
+      return `You took ticket ${ticket.id}.`
+    })
   }
 
   function undo() {
     return run(async () => {
       const result = await apiFetch('/agent/undo', { method: 'POST', token })
-      setMessage(`Undone: ${result.undone.text}`)
-    }, '')
+      return `Undone: ${result.undone.text}`
+    })
   }
 
   function resolve(ticketId) {
-    return run(
-      () =>
-        apiFetch(`/tickets/${ticketId}`, {
-          method: 'PATCH',
-          token,
-          body: { status: 'Resolved' },
-        }),
-      `Ticket ${ticketId} resolved.`,
-    )
+    return run(async () => {
+      await apiFetch(`/tickets/${ticketId}`, {
+        method: 'PATCH',
+        token,
+        body: { status: 'Resolved' },
+      })
+      return `Ticket ${ticketId} resolved.`
+    })
   }
 
   const myTickets = (mine.data ?? []).filter((ticket) => ticket.assignee_id === user.id)

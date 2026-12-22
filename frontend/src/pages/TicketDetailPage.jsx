@@ -54,7 +54,6 @@ function AgentPanel({ ticket, onChanged }) {
 
       <form
         className={styles.assign}
-        style={{ marginTop: '1rem' }}
         onSubmit={(event) => {
           event.preventDefault()
           if (assignee) send({ assignee_id: Number(assignee) })
