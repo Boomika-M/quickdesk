@@ -212,6 +212,14 @@ def test_unknown_status_is_rejected():
         ticket.change_status("Done")
 
 
+def test_check_transition_raises_but_changes_nothing():
+    ticket = make_ticket(status="Open")
+    ticket.check_transition("InProgress")  # allowed: no error
+    with pytest.raises(InvalidTransitionError):
+        ticket.check_transition("Resolved")
+    assert ticket.status == "Open"
+
+
 def test_allowed_next_statuses():
     assert make_ticket(status="Resolved").allowed_next_statuses() == ["Closed", "Open"]
     assert make_ticket(status="Closed").allowed_next_statuses() == []

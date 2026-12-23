@@ -386,6 +386,45 @@ def test_not_allowed_status_change_gives_409_and_changes_nothing(client):
     assert client.get("/api/agent/actions", headers=headers).json() == []
 
 
+def test_assign_with_not_allowed_status_saves_nothing(client):
+    # Found in review: the assignment used to be saved before the status was
+    # checked, so this answered 409 but T3 was still given to Latha.
+    headers = login(client, "kiran")
+    response = client.patch(
+        "/api/tickets/3",
+        json={"assignee_id": 13, "status": "Resolved"},
+        headers=headers,
+    )
+    assert response.status_code == 409
+    assert error_of(response)["code"] == "INVALID_TRANSITION"
+    ticket = client.get("/api/tickets/3", headers=headers).json()
+    assert ticket["assignee_id"] is None
+    assert ticket["status"] == "Open"
+    assert client.get("/api/agent/actions", headers=headers).json() == []
+
+
+def test_unknown_email_still_does_a_bcrypt_check(client, monkeypatch):
+    # Without the extra check an unknown email answers faster than a wrong
+    # password, which tells an attacker which emails exist.
+    import bcrypt
+
+    calls = []
+    real_checkpw = bcrypt.checkpw
+
+    def counting_checkpw(password, hashed):
+        calls.append(password)
+        return real_checkpw(password, hashed)
+
+    monkeypatch.setattr(bcrypt, "checkpw", counting_checkpw)
+    response = client.post(
+        "/api/auth/login",
+        json={"email": "nobody@brightway.example", "password": "WrongPass1"},
+    )
+    assert response.status_code == 401
+    assert error_of(response)["message"] == "Wrong email or password"
+    assert len(calls) == 1
+
+
 def test_assigning_to_an_employee_gives_422(client):
     headers = login(client, "kiran")
     response = client.patch("/api/tickets/3", json={"assignee_id": 1}, headers=headers)

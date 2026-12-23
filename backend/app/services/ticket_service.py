@@ -19,6 +19,7 @@ from app.domain.exceptions import (
     PermissionDeniedError,
     TicketNotFoundError,
 )
+from app.domain.users import waste_password_check
 from app.dsa.category_tree import tree_to_dicts
 from app.dsa.duplicate_detector import WINDOW, DuplicateDetector
 from app.dsa.frequency import count_by_category
@@ -93,6 +94,10 @@ def _notify_requester(connection, state, ticket, message):
 def login(connection, email, password):
     """Return the user for a correct email and password."""
     user = repository.get_user_by_email(connection, email)
+    if user is None:
+        # Same bcrypt work as a wrong password, so timing does not reveal
+        # whether the email exists.
+        waste_password_check(password)
     if user is None or not user.check_password(password):
         # Security event. The password is never written to the log.
         logger.warning("Failed login for email %s", email)
@@ -168,6 +173,11 @@ def update_ticket(user, connection, state, ticket_id, status=None, assignee_id=N
     ticket = _load_ticket(connection, ticket_id)
     stack = state.stack_for(user.id)
     now = state.clock()
+
+    # Check the status move first. Otherwise a request with an assignee and a
+    # not-allowed status would save the assignment and then answer 409.
+    if status is not None:
+        ticket.check_transition(status)
 
     if assignee_id is not None and assignee_id != ticket.assignee_id:
         assign_ticket(connection, ticket.id, assignee_id, user.id, now)  # S3

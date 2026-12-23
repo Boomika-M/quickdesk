@@ -85,3 +85,10 @@ Symptom: After clicking "Undo last action" the green "Undone: ..." message flash
 Cause: The shared run() helper set the message inside the undo function and then cleared it again with setMessage('') after the request.
 Fix: Each action now returns its message text, and run() shows the returned text after the request succeeds.
 How I checked it: Logged in as Kiran, took T5, clicked undo. The message "Undone: status T5: Open -> InProgress" stayed and only "assign T5: None -> 12" was left in the undo list.
+
+BUG 13: Refused status change still saved the assignment
+Date: Dec 23 (Stage 6, final review)
+Symptom: PATCH /api/tickets/3 with {"assignee_id": 13, "status": "Resolved"} answered 409 "Cannot change status from Open to Resolved", but opening T3 afterwards showed Latha as the assignee.
+Cause: update_ticket() saved the assignment in its own transaction first and only checked the status move afterwards, so the 409 came after the assignment was already committed.
+Fix: Added Ticket.check_transition(), which raises without changing anything, and update_ticket() now calls it before any save. change_status() uses the same check, so the rule is written once.
+How I checked it: New test test_assign_with_not_allowed_status_saves_nothing fails on the old code and passes now (T3 stays Open with no assignee and the undo stack is empty). Full run: 251 passed.

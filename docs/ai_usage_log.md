@@ -145,3 +145,11 @@ Prompt (summary): Asked where to keep the login token in React.
 AI output (summary): Keep the token in sessionStorage, check it with GET /api/auth/me when the app starts, and remove it on logout or a 401.
 What I checked: Compared with the security rules in the PDF. Reloaded the page (still logged in), closed the tab (logged out), and checked that the token is not in the URL or the server log.
 Defect found and fix: No defect. sessionStorage was kept because closing the tab ends the login, which is safer than localStorage for a shared office PC.
+
+ENTRY 19
+Date: Dec 23
+Task: Final review before submission (Stage 6)
+Prompt (summary): Asked the AI to review the whole project against the PDF and to try requests that could break the rules.
+AI output (summary): Found that a PATCH with an assignee and a not-allowed status answered 409 but kept the assignment. Also pointed out that a login with an unknown email skipped bcrypt and answered faster than a wrong password, so timing could show which emails exist.
+What I checked: Repeated the PATCH in a test and saw T3 assigned after the 409. Read login() in ticket_service.py and confirmed bcrypt was not called when no user was found.
+Defect found and fix: Both were real. Status moves are now checked before anything is saved (BUG 13), and an unknown email now does a bcrypt check against a throwaway hash (waste_password_check in users.py). Two new API tests and one OOP test; both API tests fail on the old code. Login rate limiting was suggested too; I left it out and listed it under known limitations.

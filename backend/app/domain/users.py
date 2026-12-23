@@ -1,5 +1,7 @@
 """User classes for QuickDesk (requirements P1 and P2)."""
 
+import functools
+
 import bcrypt
 
 # What each kind of user is allowed to do.
@@ -22,6 +24,23 @@ def hash_password(plain_password, rounds=12):
     """Return a bcrypt hash (as text) for a plain password."""
     hashed = bcrypt.hashpw(plain_password.encode("utf-8"), bcrypt.gensalt(rounds))
     return hashed.decode("utf-8")
+
+
+@functools.cache
+def _dummy_hash():
+    """A hash of a random throwaway value, made once on first use."""
+    return bcrypt.hashpw(bcrypt.gensalt(), bcrypt.gensalt(12))
+
+
+def waste_password_check(plain_password):
+    """Do a bcrypt check that always fails, for logins with an unknown email.
+
+    Without it, an unknown email answers much faster than a wrong password
+    (no bcrypt work), so someone could find out which emails exist by timing
+    the replies. Always returns False.
+    """
+    bcrypt.checkpw(plain_password.encode("utf-8"), _dummy_hash())
+    return False
 
 
 class User:
