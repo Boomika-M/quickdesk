@@ -69,13 +69,18 @@ class Ticket:
     def allowed_next_statuses(self):
         return sorted(ALLOWED_TRANSITIONS[self._status])
 
-    def change_status(self, new_status, when=None):
+    def check_transition(self, new_status):
+        """Raise if the move is not allowed. Changes nothing, so a caller can
+        check the move before it saves anything else."""
         if new_status not in STATUSES:
             raise InvalidTicketError(f"Unknown status: {new_status}")
         if new_status not in ALLOWED_TRANSITIONS[self._status]:
             raise InvalidTransitionError(
                 f"Cannot change status from {self._status} to {new_status}"
             )
+
+    def change_status(self, new_status, when=None):
+        self.check_transition(new_status)
         self._status = new_status
         if new_status == "Resolved":
             self.resolved_at = when or datetime.now()
