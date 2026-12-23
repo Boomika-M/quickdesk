@@ -6,7 +6,7 @@ categories.
 
 - Backend: Python, FastAPI, SQLite (sqlite3 with ? placeholders)
 - Frontend: React with Vite, React Router and CSS Modules
-- Tests: pytest (248 tests), ruff for lint, oxlint for the frontend
+- Tests: pytest (251 tests), ruff for lint, oxlint for the frontend
 
 All data in this project is made up. Every sample user has the same fake demo
 password `Test@1234`, which is only for running the project locally.
@@ -101,7 +101,7 @@ Open http://localhost:5173 and log in with one of these users (password `Test@12
 From the `backend` folder:
 
 ```powershell
-python -m pytest              # 248 tests: OOP 65, DSA 67, SQL 80, API 36
+python -m pytest              # 251 tests: OOP 66, DSA 67, SQL 80, API 38
 python -m ruff check .
 ```
 
@@ -214,6 +214,7 @@ More detail on time and space for each structure is in `docs/complexity.md`.
 - SQLite allows one writer at a time, which is fine for one office but not for a
   large company.
 - There is no sign-up or password reset. Users come from the sample data.
+- Failed logins are logged but not rate-limited, so repeated password guesses are not blocked.
 - The frontend has no automated tests. I tested it by hand in the browser.
 - Due time for the insertion sort (D7) is my own assumption: created time plus
   SLA hours by priority (Critical 4, High 8, Medium 24, Low 72).
@@ -223,6 +224,8 @@ More detail on time and space for each structure is in `docs/complexity.md`.
 - `docs/user_stories.md`: user stories and acceptance criteria
 - `docs/er_diagram.png` and `docs/er_diagram.dbml`: ER diagram
 - `docs/sketches/`: page sketches drawn before the React work
+- `docs/screenshots/`: every React page, the phone layout, the loading, error
+  and empty states, and the output of queries Q1 to Q8
 - `docs/complexity.md`: time and space for each data structure
 - `docs/api_curl.md`: curl commands for every endpoint
 - `docs/debug_journal.md`: bugs I hit and how I fixed them
